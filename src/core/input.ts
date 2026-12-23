@@ -6,6 +6,7 @@ export interface MouseDelta {
 export class Input {
   locked = false;
   private drawing = false;
+  private clickQueued = false;
   private keys = new Set<string>();
   private presses = new Set<string>();
   private dx = 0;
@@ -37,6 +38,12 @@ export class Input {
 
   isDrawing(): boolean {
     return this.drawing;
+  }
+
+  consumeClick(): boolean {
+    if (!this.clickQueued) return false;
+    this.clickQueued = false;
+    return true;
   }
 
   consumeMouseDelta(): MouseDelta {
@@ -73,6 +80,7 @@ export class Input {
     this.keys.clear();
     this.presses.clear();
     this.drawing = false;
+    this.clickQueued = false;
   };
 
   private onMouseMove = (event: MouseEvent): void => {
@@ -86,11 +94,15 @@ export class Input {
   };
 
   private onMouseDown = (event: MouseEvent): void => {
-    if (!this.locked || event.button !== 2) return;
-    event.preventDefault();
-    this.drawing = true;
-    this.strokeDx = 0;
-    this.strokeDy = 0;
+    if (!this.locked) return;
+    if (event.button === 2) {
+      event.preventDefault();
+      this.drawing = true;
+      this.strokeDx = 0;
+      this.strokeDy = 0;
+    } else if (event.button === 0) {
+      this.clickQueued = true;
+    }
   };
 
   private onMouseUp = (event: MouseEvent): void => {
@@ -103,6 +115,7 @@ export class Input {
     this.keys.clear();
     this.presses.clear();
     this.drawing = false;
+    this.clickQueued = false;
     this.dx = 0;
     this.dy = 0;
     this.strokeDx = 0;

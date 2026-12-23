@@ -62,6 +62,11 @@ export class SigilOverlay {
     }
   }
 
+  showMessage(text: string, color = '#bfe4ff'): void {
+    const duration = CONFIG.magic.feedbackDuration * 0.7;
+    this.feedback = { text, color, time: duration, duration };
+  }
+
   render(stroke: readonly Point[], preview: ElementId | null, dt: number): void {
     this.elapsed += dt;
     const ctx = this.ctx;
@@ -88,7 +93,6 @@ export class SigilOverlay {
       }
     }
   }
-
   private traceStroke(
     ctx: CanvasRenderingContext2D,
     stroke: readonly Point[],
@@ -111,7 +115,6 @@ export class SigilOverlay {
     const last = stroke[stroke.length - 1];
     ctx.lineTo(ox + last.x, oy + last.y);
   }
-
   private drawStroke(stroke: readonly Point[], preview: ElementId | null): void {
     const ctx = this.ctx;
     const color = preview !== null ? SIGILS[preview].cssColor : '#d9f3ff';
@@ -162,7 +165,6 @@ export class SigilOverlay {
     ctx.fill();
     ctx.restore();
   }
-
   private drawArmEffect(effect: ArmEffect): void {
     const def = SIGILS[effect.element];
     const p = 1 - effect.time / effect.duration;
@@ -224,7 +226,6 @@ export class SigilOverlay {
     ctx.restore();
     ctx.restore();
   }
-
   private drawFeedback(feedback: Feedback): void {
     const ctx = this.ctx;
     const progress = Math.max(0, Math.min(1, feedback.time / feedback.duration));

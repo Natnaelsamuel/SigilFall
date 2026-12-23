@@ -1,8 +1,12 @@
+import { CONFIG } from '../config';
+import { FORM_KEYS, type FormId } from './forms';
 import type { RecognitionResult } from './recognizer';
 import type { ElementId } from './sigils';
 
 export interface LoadoutState {
   armed: ElementId | null;
+  form: FormId;
+  mana: number;
 }
 
 export interface ArmOutcome {
@@ -20,7 +24,7 @@ export const DIRECT_ARM_KEYS: Readonly<Record<string, ElementId>> = {
 };
 
 export function createLoadout(): LoadoutState {
-  return { armed: null };
+  return { armed: null, form: 'bolt', mana: CONFIG.mana.max };
 }
 
 export function armElement(state: LoadoutState, element: ElementId): boolean {
@@ -34,6 +38,19 @@ export function armDirectKey(state: LoadoutState, code: string): ElementId | nul
   if (!element) return null;
   armElement(state, element);
   return element;
+}
+
+export function armForm(state: LoadoutState, form: FormId): boolean {
+  const changed = state.form !== form;
+  state.form = form;
+  return changed;
+}
+
+export function armFormKey(state: LoadoutState, code: string): FormId | null {
+  const form = FORM_KEYS[code];
+  if (!form) return null;
+  armForm(state, form);
+  return form;
 }
 
 export function armFromStroke(state: LoadoutState, result: RecognitionResult): ArmOutcome {

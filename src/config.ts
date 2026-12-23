@@ -46,4 +46,48 @@ export const CONFIG = {
     minPointSpacing: 2,
     feedbackDuration: 1.15,
   },
+  mana: {
+    max: 100,
+    regenPerSecond: 15,
+  },
+  forms: {
+    bolt: { manaCost: 10 },
+    nova: { manaCost: 35 },
+    wall: { manaCost: 25 },
+  },
+  spells: {
+    bolt: {
+      damage: 20,
+      speed: 34,
+      lifetime: 1.6,
+      radius: 0.3,
+      spawnOffset: 0.9,
+      height: 1.35,
+    },
+    nova: {
+      damage: 30,
+      radius: 6,
+      visualDuration: 0.9,
+    },
+    wall: {
+      length: 6,
+      thickness: 0.55,
+      height: 2.8,
+      duration: 5,
+      distance: 3.4,
+      maxActive: 4,
+    },
+  },
+  training: {
+    dummyCount: 4,
+    dummyHealth: 200,
+    dummyRadius: 0.55,
+    dummyRespawn: 2.5,
+    dummyRingRadius: 6.2,
+    dummyHitFlash: 0.22,
+  },
+  fx: {
+    maxLights: 8,
+    impactDuration: 0.45,
+  },
 } as const;

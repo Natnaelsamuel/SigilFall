@@ -76,3 +76,43 @@ Milestone 2 (sigil drawing, recognizer, slow time, element arming).
   glow flash) plus an armed-card pulse; direct keys Z/X/C/V use the same animation.
 - Mouse sensitivity slider added to the intro/pause overlay (0.25x..2.50x, default 1.00x),
   applied live to the camera and persisted in localStorage as `sigilfall.mouseSensitivity`.
+
+Milestone 3 (Bolt, Nova and Wall for all four elements, mana, training dummies).
+
+## Controls and mana
+- 1/2/3 arm Bolt/Nova/Wall (`src/magic/forms.ts`), LMB casts while pointer-locked, Z/X/C/V
+  still arm elements directly. Casting requires an armed element and enough mana; failures
+  show `ARM AN ELEMENT` / `NOT ENOUGH MANA` and cost nothing. Aim is the camera's horizontal
+  forward direction; the player turns to face it on a successful cast.
+- Mana starts at 100, max 100, refills 15/s in world time (slowed during sigil drawing).
+  Costs are 10/35/25. All balance numbers live in `src/config.ts`; pure cast/mana/projectile/
+  nova/wall rules are in `src/magic/spells.ts` and `src/magic/spellSystem.ts`.
+- HUD adds a form bar with the active form and cost, a mana bar/value, and a centre reticle.
+
+## Spell behaviour (statuses and reactions come in milestone 4)
+- Bolt: 34 m/s horizontal projectile, 1.6 s lifetime, 0.3 m collision radius, 20 damage.
+  Spawns 0.9 m ahead at 1.35 m height. Hits the first training dummy or wall; despawns at
+  the arena edge. Walls block player bolts as the simplest reading of "blocks shots".
+- Nova: instant 30 damage to live dummies whose body overlaps the 6 m ring from the player;
+  the visual ring expands to 6 m over 0.9 s. Does not damage through walls (no wall check
+  is needed since walls only block projectiles/enemies, not area rings).
+- Wall: 6 m long, 0.55 m thick, 2.8 m tall barrier placed 3.4 m ahead, lasting 5 s. It
+  blocks projectiles (and will block enemies in later milestones) but not the player.
+  Casting a fifth wall removes the oldest; centre is clamped inside the play radius.
+  The wall's element is stored ready for milestone 4 touch statuses.
+- Aiming/visuals: each element/form has its own additive low-poly visual recipe:
+  fire uses flame tongues/embers, frost uses ice spikes/crystal shards, storm uses animated
+  lightning arcs/arc rings, stone uses rock chunks/shockwaves. Impact bursts are per element.
+  Point lights are pooled (8 max, `CONFIG.fx.maxLights`); each active bolt/nova/wall/impact
+  takes a free light slot and releases it on expiry. Full bloom/particle pooling/sound is
+  still milestone 7.
+
+## Training dummies
+- Four dummies sit on a 6.2 m ring (one straight ahead of the spawn facing). 200 health,
+  0.55 m collision radius, 2.2 s hit flash/recoil and shatter/respawn after 2.5 s. Damage
+  shows floating numbers projected from world space; the health bar billboards to the
+  camera and shifts red below 35%. Dummies use bright rune accents but stay dimmer than
+  spell colours.
+- The 6.2 m ring lets a centre-cast Nova reach the dummies' bodies (6 m ring + 0.55 m dummy
+  radius) so all 12 spells can be checked quickly from the spawn point; Wall at 3.4 m
+  ahead sits between the player and the dummy straight ahead to demonstrate shot blocking.

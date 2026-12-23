@@ -1,0 +1,202 @@
+import * as THREE from 'three';
+import { CONFIG } from '../config';
+import type { DummyState } from './dummy';
+
+export interface DummyView {
+  group: THREE.Group;
+  update(dummy: DummyState, dt: number, elapsed: number, camera: THREE.Camera): void;
+}
+
+export function createDummyView(dummy: DummyState): DummyView {
+  const group = new THREE.Group();
+  group.position.set(dummy.x, 0, dummy.z);
+  group.rotation.y = Math.atan2(-dummy.x, -dummy.z);
+
+  const tilt = new THREE.Group();
+  const figure = new THREE.Group();
+  tilt.add(figure);
+  group.add(tilt);
+
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: 0x2a3142,
+    roughness: 0.9,
+    metalness: 0.08,
+    flatShading: true,
+  });
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: 0x4a382c,
+    roughness: 0.92,
+    metalness: 0.03,
+    flatShading: true,
+  });
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x6b5a45,
+    roughness: 0.95,
+    metalness: 0,
+    flatShading: true,
+    emissive: 0x000000,
+  });
+  const headMat = new THREE.MeshStandardMaterial({
+    color: 0x8a7a63,
+    roughness: 0.9,
+    metalness: 0,
+    flatShading: true,
+    emissive: 0x000000,
+  });
+  const runeMat = new THREE.MeshStandardMaterial({
+    color: 0xbfefff,
+    emissive: 0x7fd8ff,
+    emissiveIntensity: 1.6,
+    roughness: 0.3,
+    flatShading: true,
+  });
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0x8fe6ff,
+    transparent: true,
+    opacity: 0.55,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 0.34, 8), stoneMat);
+  pedestal.position.y = 0.17;
+  pedestal.castShadow = true;
+  pedestal.receiveShadow = true;
+  figure.add(pedestal);
+
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.15, 6), woodMat);
+  post.position.y = 0.9;
+  post.castShadow = true;
+  figure.add(post);
+
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.85, 7), bodyMat);
+  torso.position.y = 1.55;
+  torso.castShadow = true;
+  figure.add(torso);
+
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.14, 0.18), woodMat);
+  bar.position.y = 1.88;
+  bar.castShadow = true;
+  figure.add(bar);
+
+  for (const side of [-1, 1]) {
+    const hand = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), bodyMat);
+    hand.position.set(side * 0.83, 1.86, 0);
+    hand.castShadow = true;
+    figure.add(hand);
+  }
+
+  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 0), headMat);
+  head.position.y = 2.26;
+  head.castShadow = true;
+  figure.add(head);
+
+  const slit = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.04), runeMat);
+  slit.position.set(0, 2.27, 0.25);
+  figure.add(slit);
+
+  const targetRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.032, 6, 20), runeMat);
+  targetRing.position.set(0, 1.6, 0.48);
+  figure.add(targetRing);
+
+  const targetCore = new THREE.Mesh(new THREE.CircleGeometry(0.09, 12), runeMat);
+  targetCore.position.set(0, 1.6, 0.5);
+  figure.add(targetCore);
+
+  const aura = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.022, 5, 36), ringMat);
+  aura.rotation.x = Math.PI / 2;
+  aura.position.y = 1.5;
+  figure.add(aura);
+
+  const orbiters: THREE.Mesh[] = [];
+  for (let i = 0; i < 3; i++) {
+    const orbiter = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), ringMat);
+    orbiters.push(orbiter);
+    figure.add(orbiter);
+  }
+
+  const barGroup = new THREE.Group();
+  barGroup.position.y = 3.0;
+  group.add(barGroup);
+
+  const barBg = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.2, 0.14),
+    new THREE.MeshBasicMaterial({
+      color: 0x08101e,
+      transparent: true,
+      opacity: 0.8,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  barBg.renderOrder = 10;
+  barGroup.add(barBg);
+
+  const fillGeometry = new THREE.PlaneGeometry(1.12, 0.08);
+  fillGeometry.translate(0.56, 0, 0);
+  const fillMat = new THREE.MeshBasicMaterial({
+    color: 0xffb347,
+    transparent: true,
+    opacity: 0.95,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const fill = new THREE.Mesh(fillGeometry, fillMat);
+  fill.position.set(-0.56, 0, 0.002);
+  fill.renderOrder = 11;
+  barGroup.add(fill);
+
+  const tint = new THREE.Color();
+
+  return {
+    group,
+    update(state: DummyState, dt: number, elapsed: number, camera: THREE.Camera): void {
+      const step = Math.max(0, dt);
+      const flash = state.hitFlash > 0 ? state.hitFlash / CONFIG.training.dummyHitFlash : 0;
+      const push = flash * 0.28;
+      group.position.set(state.x + state.hitDirX * push, 0, state.z + state.hitDirZ * push);
+      tilt.rotation.x = THREE.MathUtils.damp(tilt.rotation.x, state.hitDirZ * flash * 0.32, 14, step);
+      tilt.rotation.z = THREE.MathUtils.damp(tilt.rotation.z, -state.hitDirX * flash * 0.32, 14, step);
+
+      const targetScale = state.alive ? 1 : 0.001;
+      const scale = THREE.MathUtils.damp(figure.scale.x, targetScale, state.alive ? 10 : 14, step);
+      figure.scale.setScalar(Math.max(0.001, scale));
+      figure.position.y = THREE.MathUtils.damp(figure.position.y, state.alive ? 0 : -0.5, 12, step);
+      if (!state.alive) figure.rotation.y += step * 5;
+      else figure.rotation.y = THREE.MathUtils.damp(figure.rotation.y, 0, 16, step);
+
+      tint.setHex(state.hitTint);
+      bodyMat.emissive.copy(tint);
+      bodyMat.emissiveIntensity = flash * 2.4;
+      headMat.emissive.copy(tint);
+      headMat.emissiveIntensity = flash * 2.1;
+      runeMat.emissive.copy(tint);
+      runeMat.emissiveIntensity = 1.2 + 0.5 * Math.sin(elapsed * 3) + flash * 3.5;
+      runeMat.color.setHex(0xbfefff).lerp(tint, flash * 0.65);
+      ringMat.color.setHex(0x8fe6ff).lerp(tint, flash);
+      ringMat.opacity = 0.42 + 0.14 * Math.sin(elapsed * 2.5) + flash * 0.3;
+
+      aura.rotation.z = elapsed * 0.8;
+      aura.position.y = 1.5 + Math.sin(elapsed * 1.8) * 0.05;
+      orbiters.forEach((orbiter, i) => {
+        const angle = elapsed * 1.6 + (i * Math.PI * 2) / 3;
+        orbiter.position.set(
+          Math.cos(angle) * 0.66,
+          1.5 + Math.sin(elapsed * 1.8 + i) * 0.06,
+          Math.sin(angle) * 0.66,
+        );
+        orbiter.rotation.set(elapsed * 3, elapsed * 2, elapsed);
+        orbiter.scale.setScalar(state.alive ? 1 : 0.001);
+      });
+
+      barGroup.visible = state.alive;
+      if (state.alive) {
+        const ratio = Math.max(0, Math.min(1, state.hp / state.maxHp));
+        fill.scale.x = Math.max(0.001, ratio);
+        fillMat.color.setHex(ratio < 0.35 ? 0xff6a4a : 0xffb347);
+        const worldYaw = Math.atan2(camera.position.x - state.x, camera.position.z - state.z);
+        barGroup.rotation.y = worldYaw - group.rotation.y;
+      }
+    },
+  };
+}
