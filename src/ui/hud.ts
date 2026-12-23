@@ -13,6 +13,7 @@ export class Hud {
   private readonly fill: HTMLElement;
   private readonly armedCard: HTMLElement;
   private readonly armedName: HTMLElement;
+  private lastArmed: ElementId | null = null;
 
   constructor() {
     this.overlay = requireElement('#overlay');
@@ -44,5 +45,14 @@ export class Hud {
     this.armedName.textContent = def ? def.name : 'None';
     this.armedCard.classList.toggle('empty', def === null);
     this.armedCard.style.setProperty('--element-color', def ? def.cssColor : '#6f82a0');
+
+    if (armed !== this.lastArmed) {
+      this.lastArmed = armed;
+      if (armed !== null) {
+        this.armedCard.classList.remove('pulse');
+        void this.armedCard.offsetWidth;
+        this.armedCard.classList.add('pulse');
+      }
+    }
   }
 }

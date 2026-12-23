@@ -86,6 +86,36 @@ body {
   font-weight: 600;
 }
 
+.setting {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  padding: 0.55rem 0.95rem;
+  border-radius: 999px;
+  background: rgba(6, 12, 24, 0.55);
+  border: 1px solid rgba(120, 170, 230, 0.2);
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8fa6c6;
+  backdrop-filter: blur(4px);
+}
+
+.setting input[type='range'] {
+  width: 150px;
+  accent-color: #6ee9ff;
+  cursor: pointer;
+}
+
+.setting output {
+  min-width: 3.4em;
+  text-align: right;
+  color: #c7dcf7;
+  letter-spacing: 0.06em;
+}
+
 #sigil-layer {
   position: fixed;
   inset: 0;
@@ -122,7 +152,7 @@ body {
   inset: 0;
   background: radial-gradient(ellipse at center, rgba(70, 140, 255, 0) 36%, rgba(40, 90, 190, 0.32) 100%);
   opacity: 0;
-  transition: opacity 160ms ease;
+  transition: opacity 300ms ease;
 }
 
 #hud.slow-time::before {
@@ -183,6 +213,21 @@ body {
 .armed-card.empty .armed-name {
   opacity: 0.65;
   text-shadow: none;
+}
+
+@keyframes armedPulse {
+  0% {
+    transform: scale(1.09);
+    box-shadow: 0 0 32px -2px var(--element-color);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 20px -8px var(--element-color);
+  }
+}
+
+.armed-card.pulse {
+  animation: armedPulse 520ms cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 
 .dash-meter {

@@ -4,6 +4,7 @@ import { CONFIG } from '../config';
 export class ThirdPersonCamera {
   yaw = 0;
   pitch: number = CONFIG.camera.startPitch;
+  private sensitivity: number = CONFIG.camera.sensitivity;
   private fovKick = 0;
   private focus = new THREE.Vector3();
   private look = new THREE.Vector3();
@@ -12,10 +13,14 @@ export class ThirdPersonCamera {
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
 
+  setSensitivity(value: number): void {
+    this.sensitivity = Math.max(0.0001, value);
+  }
+
   addLook(dx: number, dy: number): void {
     const c = CONFIG.camera;
-    this.yaw -= dx * c.sensitivity;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + dy * c.sensitivity, c.minPitch, c.maxPitch);
+    this.yaw -= dx * this.sensitivity;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dy * this.sensitivity, c.minPitch, c.maxPitch);
   }
 
   kick(amount: number = CONFIG.camera.dashFovKick): void {

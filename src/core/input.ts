@@ -77,12 +77,11 @@ export class Input {
 
   private onMouseMove = (event: MouseEvent): void => {
     if (!this.locked) return;
+    this.dx += event.movementX;
+    this.dy += event.movementY;
     if (this.drawing) {
       this.strokeDx += event.movementX;
       this.strokeDy += event.movementY;
-    } else {
-      this.dx += event.movementX;
-      this.dy += event.movementY;
     }
   };
 
@@ -111,6 +110,8 @@ export class Input {
   };
 
   private onClick = (): void => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
     this.requestLock();
   };
 

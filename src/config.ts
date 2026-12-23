@@ -37,6 +37,9 @@ export const CONFIG = {
   },
   magic: {
     slowTimeScale: 0.25,
+    slowEnterRate: 12,
+    slowExitRate: 16,
+    armEffectDuration: 0.95,
     fizzleScore: 0.75,
     rotationRangeDeg: 30,
     resamplePoints: 64,

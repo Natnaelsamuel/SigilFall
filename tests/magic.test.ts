@@ -4,15 +4,34 @@ import { armDirectKey, armElement, armFromStroke, createLoadout } from '../src/m
 import { recognizeSigil } from '../src/magic/recognizer';
 import { SIGILS } from '../src/magic/sigils';
 import { StrokeBuilder } from '../src/magic/stroke';
-import { scaleDt, timeScaleFor } from '../src/magic/time';
+import { createTimeScale, scaleDt, timeScaleFor, updateTimeScale } from '../src/magic/time';
 
 describe('slow time', () => {
-  it('slows world time to 25% only while drawing', () => {
+  it('targets 25% only while drawing', () => {
     expect(timeScaleFor(false)).toBe(1);
     expect(timeScaleFor(true)).toBe(CONFIG.magic.slowTimeScale);
     expect(timeScaleFor(true)).toBe(0.25);
     expect(scaleDt(1 / 60, true)).toBeCloseTo(1 / 240, 8);
     expect(scaleDt(1 / 60, false)).toBeCloseTo(1 / 60, 8);
+  });
+
+  it('eases into slow time and smoothly recovers on release', () => {
+    const state = createTimeScale();
+    expect(state.scale).toBe(1);
+
+    const first = updateTimeScale(state, true, 1 / 60);
+    expect(first).toBeGreaterThan(CONFIG.magic.slowTimeScale);
+    expect(first).toBeLessThan(1);
+
+    for (let i = 0; i < 50; i++) updateTimeScale(state, true, 1 / 60);
+    expect(state.scale).toBeCloseTo(CONFIG.magic.slowTimeScale, 2);
+
+    const released = updateTimeScale(state, false, 1 / 60);
+    expect(released).toBeGreaterThan(CONFIG.magic.slowTimeScale);
+    expect(released).toBeLessThan(1);
+
+    for (let i = 0; i < 50; i++) updateTimeScale(state, false, 1 / 60);
+    expect(state.scale).toBeCloseTo(1, 2);
   });
 });
 

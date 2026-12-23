@@ -11,8 +11,9 @@ import { createSky } from './core/sky';
 import { armDirectKey, armFromStroke, createLoadout, DIRECT_ARM_KEYS } from './magic/loadout';
 import { recognizeSigil } from './magic/recognizer';
 import { StrokeBuilder } from './magic/stroke';
-import { scaleDt } from './magic/time';
+import { createTimeScale, updateTimeScale } from './magic/time';
 import { Hud } from './ui/hud';
+import { SensitivitySlider } from './ui/sensitivity';
 import { SigilOverlay } from './ui/sigilOverlay';
 
 const app = document.querySelector<HTMLDivElement>('#app');
@@ -65,7 +66,10 @@ const hud = new Hud();
 const sigilOverlay = new SigilOverlay();
 const loadout = createLoadout();
 const stroke = new StrokeBuilder();
+const timeScale = createTimeScale();
 let worldElapsed = 0;
+
+new SensitivitySlider((sensitivity) => cameraRig.setSensitivity(sensitivity));
 
 function processStroke(drawing: boolean): void {
   const wasActive = stroke.active;
@@ -113,7 +117,7 @@ function frame(dt: number): void {
 
   const drawing = active && input.isDrawing();
   processStroke(drawing);
-  const worldDt = scaleDt(dt, drawing);
+  const worldDt = dt * updateTimeScale(timeScale, drawing, dt);
   worldElapsed += worldDt;
 
   const dashed = updatePlayer(player, { x: moveX, z: moveZ, dash }, worldDt);
@@ -126,7 +130,8 @@ function frame(dt: number): void {
   const preview = drawing && points.length > 8 ? recognizeSigil(points).element : null;
   sigilOverlay.render(points, preview, dt);
 
-  hud.update(input.locked, player.dashCooldown, CONFIG.player.dashCooldown, loadout.armed, drawing);
+  const slowVisual = drawing || timeScale.scale < 0.985;
+  hud.update(input.locked, player.dashCooldown, CONFIG.player.dashCooldown, loadout.armed, slowVisual);
   renderer.render(scene, camera);
 }
 

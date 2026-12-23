@@ -65,3 +65,14 @@ Milestone 2 (sigil drawing, recognizer, slow time, element arming).
   nothing by construction). Z/X/C/V arm Fire/Frost/Storm/Stone directly whenever locked.
 - HUD now shows an armed element card; intro overlay lists sigil shapes and arm keys.
   Forms, casting, mana, spell visuals, enemies, sound and the spellbook are still not built.
+
+## Milestone 2 follow-up (playtest feedback)
+- Mouse look now stays active during slow time and sigil drawing; each mouse delta feeds
+  both the camera and the stroke, so you can turn while drawing.
+- Slow time eases to 25% (exponential damp, enter rate 12, exit rate 16) instead of snapping.
+  The vignette/indicator stay visible until the scale has almost recovered.
+- Stroke rendering is smoothed with quadratic midpoint curves and a pulsing glowing tip.
+  Arming an element triggers an overlay animation (canonical sigil glyph, expanding ring,
+  glow flash) plus an armed-card pulse; direct keys Z/X/C/V use the same animation.
+- Mouse sensitivity slider added to the intro/pause overlay (0.25x..2.50x, default 1.00x),
+  applied live to the camera and persisted in localStorage as `sigilfall.mouseSensitivity`.
