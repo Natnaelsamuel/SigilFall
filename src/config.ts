@@ -35,4 +35,12 @@ export const CONFIG = {
     fogColor: 0x0a1322,
     fogDensity: 0.013,
   },
+  magic: {
+    slowTimeScale: 0.25,
+    fizzleScore: 0.75,
+    rotationRangeDeg: 30,
+    resamplePoints: 64,
+    minPointSpacing: 2,
+    feedbackDuration: 1.15,
+  },
 } as const;

@@ -7,15 +7,23 @@
   </head>
   <body>
     <div id="app"></div>
+    <canvas id="sigil-layer"></canvas>
     <div id="overlay">
       <div class="panel">
         <h1>Sigilfall</h1>
         <p class="sub">A ruined temple adrift in the night</p>
         <p class="cta">Click to enter</p>
         <p class="keys"><b>WASD</b> move &nbsp;&middot;&nbsp; <b>Mouse</b> look &nbsp;&middot;&nbsp; <b>Space</b> dash</p>
+        <p class="keys"><b>Hold RMB</b> draw sigil &mdash; Triangle Fire &middot; Circle Frost &middot; Zigzag Storm &middot; Square Stone</p>
+        <p class="keys"><b>Z X C V</b> arm Fire / Frost / Storm / Stone</p>
       </div>
     </div>
     <div id="hud" class="hidden">
+      <div class="slow-indicator">Time slowed &middot; 25%</div>
+      <div class="armed-card empty">
+        <span class="armed-label">Element</span>
+        <span class="armed-name">None</span>
+      </div>
       <div class="dash-meter">
         <span class="dash-label">Dash</span>
         <div class="dash-track"><div class="dash-fill"></div></div>

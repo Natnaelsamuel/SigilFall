@@ -29,3 +29,39 @@ the editor is restarted from `Sigilfall`.
 - Renderer: WebGL antialias, pixel ratio capped at 2, ACES Filmic tone mapping, PCF soft
   shadows at 1024.
 - Sound, bloom, particles, enemies, magic and menus are intentionally not built yet.
+
+Milestone 2 (sigil drawing, recognizer, slow time, element arming).
+
+## Recognizer
+- `src/magic/recognizer.ts` implements the $1 Unistroke Recognizer steps: arc-length
+  resampling to 64 points, centroid translation, scale normalization, closed-form optimal
+  rotation, and distance-to-template scoring. The scale reference is RMS distance from the
+  centroid (rotation-invariant), with the standard half-diagonal score normalization
+  (`score = 1 - meanDistance / sqrt(2)`).
+- Rotation correction is searched over the full angle and then only accepted when the
+  symmetry-reduced rotation is within 30 degrees (`CONFIG.magic.rotationRangeDeg`).
+  Symmetry degrees are declared per sigil (Triangle 120, Circle unlimited, Zigzag none,
+  Square 90) so squares, triangles and circles are not rejected for symmetry-equivalent
+  start corners/rotations. A rotation outside the limit fizzes out rather than falling back
+  to a coincidentally similar template.
+- To tolerate natural hand drawing, closed templates compare all cyclic point shifts, and
+  every template also compares the reversed stroke. Template shapes: Triangle (Fire),
+  Circle (Frost), Zigzag (Storm), Square (Stone), using screen-space coordinates (y down).
+- Score under 0.75 (`CONFIG.magic.fizzleScore`) returns no element; empty, dots and
+  straight lines also fizzle.
+
+## Drawing, slow time and arming
+- Right mouse held while pointer-locked starts a stroke. Mouse deltas are routed away from
+  camera look into `StrokeBuilder`, which accumulates `movementX/movementY` from a virtual
+  cursor starting at screen centre and drops samples closer than 2 px.
+- The stroke is rendered on a full-screen 2D canvas layered over the scene, glowing with
+  additive blending and lighter core. While drawing, a live preview tints the stroke with
+  the currently recognized element. Releasing shows "FIRE ARMED" etc. or "FIZZLE".
+- Slow time is an immediate 0.25x multiplier on world dt while RMB is held (player motion,
+  dash cooldown and animations); camera look, stroke capture and UI stay real time. A blue
+  vignette and "Time slowed · 25%" indicator show the state.
+- Releasing a stroke arms its element only if recognition succeeds; a fizzle keeps the
+  previously armed element (mana is not implemented until milestone 3, so a fizzle costs
+  nothing by construction). Z/X/C/V arm Fire/Frost/Storm/Stone directly whenever locked.
+- HUD now shows an armed element card; intro overlay lists sigil shapes and arm keys.
+  Forms, casting, mana, spell visuals, enemies, sound and the spellbook are still not built.

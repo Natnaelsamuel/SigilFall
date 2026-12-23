@@ -5,10 +5,13 @@ export interface MouseDelta {
 
 export class Input {
   locked = false;
+  private drawing = false;
   private keys = new Set<string>();
   private presses = new Set<string>();
   private dx = 0;
   private dy = 0;
+  private strokeDx = 0;
+  private strokeDy = 0;
 
   constructor(private element: HTMLElement) {
     window.addEventListener('keydown', this.onKeyDown);
@@ -16,6 +19,8 @@ export class Input {
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('contextmenu', this.onContextMenu);
     document.addEventListener('mousemove', this.onMouseMove);
+    document.addEventListener('mousedown', this.onMouseDown);
+    document.addEventListener('mouseup', this.onMouseUp);
     document.addEventListener('pointerlockchange', this.onLockChange);
     element.addEventListener('click', this.onClick);
   }
@@ -30,10 +35,21 @@ export class Input {
     return true;
   }
 
+  isDrawing(): boolean {
+    return this.drawing;
+  }
+
   consumeMouseDelta(): MouseDelta {
     const delta = { dx: this.dx, dy: this.dy };
     this.dx = 0;
     this.dy = 0;
+    return delta;
+  }
+
+  consumeStrokeDelta(): MouseDelta {
+    const delta = { dx: this.strokeDx, dy: this.strokeDy };
+    this.strokeDx = 0;
+    this.strokeDy = 0;
     return delta;
   }
 
@@ -56,20 +72,42 @@ export class Input {
   private onBlur = (): void => {
     this.keys.clear();
     this.presses.clear();
+    this.drawing = false;
   };
 
   private onMouseMove = (event: MouseEvent): void => {
     if (!this.locked) return;
-    this.dx += event.movementX;
-    this.dy += event.movementY;
+    if (this.drawing) {
+      this.strokeDx += event.movementX;
+      this.strokeDy += event.movementY;
+    } else {
+      this.dx += event.movementX;
+      this.dy += event.movementY;
+    }
+  };
+
+  private onMouseDown = (event: MouseEvent): void => {
+    if (!this.locked || event.button !== 2) return;
+    event.preventDefault();
+    this.drawing = true;
+    this.strokeDx = 0;
+    this.strokeDy = 0;
+  };
+
+  private onMouseUp = (event: MouseEvent): void => {
+    if (event.button !== 2) return;
+    this.drawing = false;
   };
 
   private onLockChange = (): void => {
     this.locked = document.pointerLockElement === this.element;
     this.keys.clear();
     this.presses.clear();
+    this.drawing = false;
     this.dx = 0;
     this.dy = 0;
+    this.strokeDx = 0;
+    this.strokeDy = 0;
   };
 
   private onClick = (): void => {

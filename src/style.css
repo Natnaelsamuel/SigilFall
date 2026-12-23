@@ -77,9 +77,22 @@ body {
   letter-spacing: 0.08em;
 }
 
+.panel .keys + .keys {
+  margin-top: 0.55rem;
+}
+
 .panel .keys b {
   color: #c7dcf7;
   font-weight: 600;
+}
+
+#sigil-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 6;
 }
 
 @keyframes pulse {
@@ -101,6 +114,75 @@ body {
 
 #hud.hidden {
   display: none;
+}
+
+#hud::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, rgba(70, 140, 255, 0) 36%, rgba(40, 90, 190, 0.32) 100%);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+#hud.slow-time::before {
+  opacity: 1;
+}
+
+.slow-indicator {
+  position: absolute;
+  top: 1.7rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.7rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #a9d8ff;
+  text-shadow: 0 0 16px rgba(110, 190, 255, 0.85);
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+#hud.slow-time .slow-indicator {
+  opacity: 1;
+}
+
+.armed-card {
+  --element-color: #6f82a0;
+  position: absolute;
+  top: 1.5rem;
+  left: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 122px;
+  padding: 0.6rem 0.95rem;
+  border-radius: 10px;
+  background: rgba(6, 12, 24, 0.52);
+  border: 1px solid rgba(120, 170, 230, 0.18);
+  border-left: 2px solid var(--element-color);
+  box-shadow: 0 0 20px -8px var(--element-color);
+  backdrop-filter: blur(4px);
+}
+
+.armed-label {
+  font-size: 0.62rem;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: #8fa6c6;
+}
+
+.armed-name {
+  font-size: 1.05rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--element-color);
+  text-shadow: 0 0 16px var(--element-color);
+}
+
+.armed-card.empty .armed-name {
+  opacity: 0.65;
+  text-shadow: none;
 }
 
 .dash-meter {

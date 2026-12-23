@@ -8,7 +8,12 @@ import { Loop } from './core/loop';
 import { createPlayerState, updatePlayer } from './core/movement';
 import { createPlayerView } from './core/player';
 import { createSky } from './core/sky';
+import { armDirectKey, armFromStroke, createLoadout, DIRECT_ARM_KEYS } from './magic/loadout';
+import { recognizeSigil } from './magic/recognizer';
+import { StrokeBuilder } from './magic/stroke';
+import { scaleDt } from './magic/time';
 import { Hud } from './ui/hud';
+import { SigilOverlay } from './ui/sigilOverlay';
 
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('Missing #app element');
@@ -57,8 +62,40 @@ scene.add(playerView.group);
 const cameraRig = new ThirdPersonCamera(camera);
 const input = new Input(renderer.domElement);
 const hud = new Hud();
+const sigilOverlay = new SigilOverlay();
+const loadout = createLoadout();
+const stroke = new StrokeBuilder();
+let worldElapsed = 0;
 
-function frame(dt: number, elapsed: number): void {
+function processStroke(drawing: boolean): void {
+  const wasActive = stroke.active;
+  if (!input.locked) {
+    if (wasActive) stroke.cancel();
+    input.consumeStrokeDelta();
+    return;
+  }
+
+  if (drawing && !wasActive) stroke.begin();
+  const delta = input.consumeStrokeDelta();
+  if (stroke.active) stroke.addDelta(delta.dx, delta.dy);
+
+  if (wasActive && !drawing) {
+    const result = recognizeSigil(stroke.end());
+    armFromStroke(loadout, result);
+    sigilOverlay.showResult(result);
+  }
+}
+
+function handleDirectArmKeys(active: boolean): void {
+  if (!active) return;
+  for (const code of Object.keys(DIRECT_ARM_KEYS)) {
+    if (!input.consumePress(code)) continue;
+    const armed = armDirectKey(loadout, code);
+    if (armed !== null) sigilOverlay.showResult({ element: armed, score: 1 });
+  }
+}
+
+function frame(dt: number): void {
   const { dx, dy } = input.consumeMouseDelta();
   if (input.locked) cameraRig.addLook(dx, dy);
 
@@ -72,12 +109,24 @@ function frame(dt: number, elapsed: number): void {
   const moveZ = -strafe * sinYaw - forward * cosYaw;
   const dash = active && input.consumePress('Space');
 
-  const dashed = updatePlayer(player, { x: moveX, z: moveZ, dash }, dt);
+  handleDirectArmKeys(active);
+
+  const drawing = active && input.isDrawing();
+  processStroke(drawing);
+  const worldDt = scaleDt(dt, drawing);
+  worldElapsed += worldDt;
+
+  const dashed = updatePlayer(player, { x: moveX, z: moveZ, dash }, worldDt);
   if (dashed) cameraRig.kick();
 
-  playerView.sync(player, dt, elapsed);
+  playerView.sync(player, worldDt, worldElapsed);
   cameraRig.update(dt, player.x, player.z);
-  hud.update(input.locked, player.dashCooldown, CONFIG.player.dashCooldown);
+
+  const points = stroke.snapshot();
+  const preview = drawing && points.length > 8 ? recognizeSigil(points).element : null;
+  sigilOverlay.render(points, preview, dt);
+
+  hud.update(input.locked, player.dashCooldown, CONFIG.player.dashCooldown, loadout.armed, drawing);
   renderer.render(scene, camera);
 }
 
@@ -85,6 +134,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  sigilOverlay.resize();
 });
 
 const loop = new Loop(frame);
