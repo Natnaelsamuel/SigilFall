@@ -13,6 +13,7 @@ export interface DummyState {
   hitDirX: number;
   hitDirZ: number;
   hitTint: number;
+  liftY: number;
 }
 
 export function createDummy(id: number, x: number, z: number): DummyState {
@@ -30,6 +31,7 @@ export function createDummy(id: number, x: number, z: number): DummyState {
     hitDirX: 0,
     hitDirZ: 0,
     hitTint: 0xffffff,
+    liftY: 0,
   };
 }
 
@@ -85,6 +87,7 @@ export function updateDummies(dummies: DummyState[], dt: number): void {
         dummy.hitFlash = 0;
         dummy.hitDirX = 0;
         dummy.hitDirZ = 0;
+        dummy.liftY = 0;
       }
     }
   }

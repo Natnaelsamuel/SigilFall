@@ -169,7 +169,7 @@ export function createDummyView(dummy: DummyState): DummyView {
       const step = Math.max(0, dt);
       const flash = state.hitFlash > 0 ? state.hitFlash / CONFIG.training.dummyHitFlash : 0;
       const push = flash * 0.28;
-      group.position.set(state.x + state.hitDirX * push, 0, state.z + state.hitDirZ * push);
+      group.position.set(state.x + state.hitDirX * push, state.liftY, state.z + state.hitDirZ * push);
       tilt.rotation.x = THREE.MathUtils.damp(tilt.rotation.x, state.hitDirZ * flash * 0.32, 14, step);
       tilt.rotation.z = THREE.MathUtils.damp(tilt.rotation.z, -state.hitDirX * flash * 0.32, 14, step);
 
@@ -178,6 +178,7 @@ export function createDummyView(dummy: DummyState): DummyView {
       figure.scale.setScalar(Math.max(0.001, scale));
       figure.position.y = THREE.MathUtils.damp(figure.position.y, state.alive ? 0 : -0.5, 12, step);
       if (!state.alive) figure.rotation.y += step * 5;
+      else if (state.liftY > 0.05) figure.rotation.y += step * 4.2;
       else figure.rotation.y = THREE.MathUtils.damp(figure.rotation.y, 0, 16, step);
 
       tint.setHex(state.hitTint);

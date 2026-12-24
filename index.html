@@ -12,7 +12,9 @@
         <h1>Sigilfall</h1>
         <p class="sub">A ruined temple adrift in the night</p>
         <p class="cta">Click to enter</p>
-        <p class="keys"><b>WASD</b> move &nbsp;&middot;&nbsp; <b>Mouse</b> look &nbsp;&middot;&nbsp; <b>Space</b> dash</p>
+        <p class="keys"><b>WASD</b> move &nbsp;&middot;&nbsp; <b>Mouse</b> look &nbsp;&middot;&nbsp; <b>Space</b> dash &nbsp;&middot;&nbsp; <b>LMB</b> Arc</p>
+        <p class="keys">Hold <b>RMB</b> to draw a sigil &nbsp;&middot;&nbsp; <b>1–6</b> test spells</p>
+        <p class="keys">Triangle Starfall &middot; Circle Singularity &middot; Zigzag Stormstep &middot; Square Titan Hand &middot; V Time Fracture &middot; Spiral Skybreak</p>
         <p class="keys">VFX lab: open <b>?lab</b> in the URL</p>
         <label class="setting">
           <span>Mouse sensitivity</span>
@@ -29,7 +31,14 @@
       </div>
     </div>
     <div id="hud" class="hidden">
+      <canvas id="stroke-canvas"></canvas>
+      <div id="slow-vignette" class="slow-vignette"></div>
+      <div id="slow-indicator" class="slow-indicator">Time slowed · 25%</div>
+      <div id="combo-banner" class="combo-banner"></div>
       <div class="reticle"></div>
+      <div id="cast-status" class="cast-status"></div>
+      <div class="arc-hint"><b>LMB</b> Arc</div>
+      <div id="spell-bar" class="spell-bar"></div>
       <div class="dash-meter">
         <span class="dash-label">Dash</span>
         <div class="dash-track"><div class="dash-fill"></div></div>

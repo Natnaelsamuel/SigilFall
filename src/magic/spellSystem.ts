@@ -1,0 +1,249 @@
+import * as THREE from 'three';
+import { CONFIG } from '../config';
+import type { PlayerState } from '../core/movement';
+import { damageDummy, type DummyState } from '../enemies/dummy';
+import type { LabEffectContext, LabEffectHandle } from '../fx/lab/labTypes';
+import { directionTo } from './aim';
+import { ArcSystem } from './arcSystem';
+import {
+  configureSkybreak,
+  configureStarfall,
+  configureStormstep,
+  configureTitan,
+  computeStormstepPlacement,
+  performSupernova,
+  prepareTitan,
+  singularityZones,
+  updateStarfallHold,
+} from './castSetup';
+import { processCast } from './castEvents';
+import {
+  baseCast,
+  type ActiveCast,
+  type CastRuntime,
+  type SpellFeedback,
+  type Transient,
+} from './castState';
+import {
+  findStarfallFracture,
+  findSupernovaSingularity,
+  findThrowSingularity,
+  type FractureZone,
+} from './combos';
+import { createCooldowns, isReady, startCooldown, tickCooldowns, type CooldownMap } from './cooldowns';
+import { clampArena } from './rules';
+import { spellByKey, spellBySigil, type SpellDefinition } from './spells';
+import type { SigilId, SpellKey } from './types';
+
+export type { SpellFeedback } from './castState';
+export class SpellSystem implements CastRuntime {
+  readonly cooldowns: CooldownMap = createCooldowns();
+  readonly casts: ActiveCast[] = [];
+  readonly dummies: DummyState[];
+  readonly feedback: SpellFeedback;
+  private readonly transients: Transient[] = [];
+  private readonly arcs: ArcSystem;
+
+  constructor(
+    private readonly scene: THREE.Scene,
+    dummies: DummyState[],
+    feedback: SpellFeedback,
+    readonly pixelRatio: number,
+  ) {
+    this.dummies = dummies;
+    this.feedback = feedback;
+    this.arcs = new ArcSystem(
+      scene,
+      (arc, dummy) => this.dealDamage(dummy, CONFIG.magic.arc.damage, arc.x, arc.z, 0xbfe9ff),
+      (x, z) => this.feedback.impact(0.28, x, 1.35, z),
+    );
+  }
+
+  fireArc(aimX: number, aimZ: number, player: PlayerState): void {
+    const dir = directionTo(player.x, player.z, aimX, aimZ, Math.sin(player.facing), Math.cos(player.facing));
+    player.facing = Math.atan2(dir.x, dir.z);
+    this.arcs.fire(player.x, player.z, dir.x, dir.z);
+  }
+
+  castBySigil(sigil: SigilId, aimX: number, aimZ: number, player: PlayerState): boolean {
+    return this.cast(spellBySigil(sigil).key, aimX, aimZ, player);
+  }
+
+  cast(key: SpellKey, aimX: number, aimZ: number, player: PlayerState): boolean {
+    const spell = spellByKey(key);
+    if (!isReady(this.cooldowns, key)) {
+      this.feedback.status(`${spell.name} cooling · ${this.cooldowns[key].toFixed(1)}s`);
+      return false;
+    }
+    const aim = clampArena(aimX, aimZ);
+    const dir = directionTo(player.x, player.z, aim.x, aim.z, Math.sin(player.facing), Math.cos(player.facing));
+    player.facing = Math.atan2(dir.x, dir.z);
+    switch (key) {
+      case 'starfall':
+        configureStarfall(this.spawn(spell, aim.x, aim.z, 0, 1), this);
+        break;
+      case 'singularity':
+        this.spawn(spell, aim.x, aim.z, 0, 1);
+        break;
+      case 'stormstep': {
+        const place = computeStormstepPlacement(player.x, player.z, aim.x, aim.z, dir.x, dir.z);
+        const cast = this.spawn(spell, place.x, place.z, place.yaw, place.scale);
+        configureStormstep(cast, aim.x, aim.z, dir, player, this);
+        break;
+      }
+      case 'titanHand': {
+        const prep = prepareTitan(aim.x, aim.z, dir, this);
+        const cast = this.spawn(spell, prep.throwInfo.originX, prep.throwInfo.originZ, prep.throwInfo.yaw, 1);
+        configureTitan(cast, prep, this);
+        break;
+      }
+      case 'timeFracture':
+        this.spawn(spell, aim.x, aim.z, 0, 1);
+        break;
+      case 'skybreak':
+        configureSkybreak(this.spawn(spell, aim.x, aim.z, 0, 1), this);
+        break;
+    }
+    startCooldown(this.cooldowns, key);
+    this.feedback.status(spell.name);
+    return true;
+  }
+
+  update(dt: number, elapsed: number, player: PlayerState): void {
+    tickCooldowns(this.cooldowns, dt);
+    this.arcs.update(dt, elapsed, this.dummies);
+    for (let i = this.transients.length - 1; i >= 0; i--) {
+      const entry = this.transients[i];
+      entry.time += dt;
+      entry.handle.update(entry.time, dt);
+      if (entry.time >= entry.duration) {
+        entry.handle.dispose();
+        this.transients.splice(i, 1);
+      }
+    }
+    for (const cast of this.casts) {
+      if (cast.dead) continue;
+      updateStarfallHold(cast, this);
+      if (cast.key === 'starfall' && cast.holdFracture?.shattered) cast.holdFracture = null;
+      const advance = !(cast.key === 'starfall' && cast.holdFracture && cast.time >= cast.holdAt);
+      if (advance) {
+        cast.time += dt;
+        if (cast.key === 'starfall' && cast.holdFracture && cast.time > cast.holdAt) cast.time = cast.holdAt;
+      }
+      processCast(cast, dt, player, this);
+      if (cast.time >= cast.spell.effect.duration) cast.dead = true;
+      if (!cast.dead) cast.handle.update(cast.time, advance ? dt : 0);
+    }
+    for (let i = this.casts.length - 1; i >= 0; i--) {
+      if (!this.casts[i].dead) continue;
+      this.disposeCast(this.casts[i]);
+      this.casts.splice(i, 1);
+    }
+  }
+
+  dispose(): void {
+    for (const cast of this.casts) this.disposeCast(cast);
+    this.casts.length = 0;
+    for (const entry of this.transients) entry.handle.dispose();
+    this.transients.length = 0;
+    this.arcs.dispose();
+  }
+
+  isFrozen(dummy: DummyState): boolean {
+    return this.casts.some(
+      (cast) => cast.key === 'timeFracture' && !cast.shattered && cast.frozenIds.includes(dummy.id),
+    );
+  }
+
+  dealDamage(dummy: DummyState, amount: number, fromX: number, fromZ: number, tint: number): number {
+    if (!dummy.alive || amount <= 0) return 0;
+    for (const cast of this.casts) {
+      if (cast.key !== 'timeFracture' || cast.shattered) continue;
+      if (!cast.frozenIds.includes(dummy.id)) continue;
+      cast.storedDamage.set(dummy.id, (cast.storedDamage.get(dummy.id) ?? 0) + amount);
+      dummy.hitFlash = CONFIG.training.dummyHitFlash;
+      dummy.hitTint = tint;
+      return 0;
+    }
+    return damageDummy(dummy, amount, fromX, fromZ, tint);
+  }
+
+  addTransient(handle: LabEffectHandle, duration: number, x: number, z: number): void {
+    handle.group.position.set(x, 0, z);
+    this.scene.add(handle.group);
+    this.transients.push({ handle, time: 0, duration });
+  }
+
+  findFractureCast(x: number, z: number): ActiveCast | null {
+    const fractures = this.casts.filter((cast) => cast.key === 'timeFracture' && !cast.shattered);
+    const zones: FractureZone[] = fractures.map((cast) => ({
+      x: cast.x,
+      z: cast.z,
+      time: cast.time,
+      shatterTime: CONFIG.magic.timeFracture.shatterTime,
+      shattered: cast.shattered,
+    }));
+    const index = findStarfallFracture(x, z, zones);
+    return index >= 0 ? fractures[index] : null;
+  }
+
+  findSupernovaTarget(x: number, z: number): ActiveCast | null {
+    const singularities = this.casts.filter((cast) => cast.key === 'singularity');
+    const index = findSupernovaSingularity(x, z, singularityZones(this.casts));
+    return index >= 0 ? singularities[index] ?? null : null;
+  }
+
+  findThrowSingularity(target: DummyState): ActiveCast | null {
+    const singularities = this.casts.filter((cast) => cast.key === 'singularity');
+    const index = findThrowSingularity(target.x, target.z, singularityZones(this.casts));
+    return index >= 0 ? singularities[index] ?? null : null;
+  }
+
+  collectLiftedIds(): number[] {
+    const ids: number[] = [];
+    const cfg = CONFIG.magic.skybreak;
+    for (const cast of this.casts) {
+      if (cast.key !== 'skybreak' || cast.liftedDone) continue;
+      if (cast.time < cfg.liftStart || cast.time >= cfg.slamTime) continue;
+      ids.push(...cast.liftedIds);
+    }
+    return ids;
+  }
+
+  triggerSupernova(sing: ActiveCast): void {
+    performSupernova(sing, this);
+  }
+
+  private spawn(spell: SpellDefinition, x: number, z: number, yaw: number, scale: number): ActiveCast {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const ctx: LabEffectContext = {
+      pixelRatio: this.pixelRatio,
+      impact: (strength, lx = 0, ly = 1.2, lz = 0) => {
+        const wx = x + scale * (cos * lx + sin * lz);
+        const wz = z + scale * (-sin * lx + cos * lz);
+        this.feedback.impact(strength, wx, ly, wz);
+      },
+      rumble: (strength) => this.feedback.rumble(strength),
+    };
+    const handle = spell.effect.create(ctx);
+    handle.group.position.set(x, 0, z);
+    handle.group.rotation.y = yaw;
+    handle.group.scale.set(scale, 1, scale);
+    this.scene.add(handle.group);
+    handle.update(0, 0);
+    const cast = baseCast(spell, x, z, yaw, scale, handle);
+    this.casts.push(cast);
+    return cast;
+  }
+
+  private disposeCast(cast: ActiveCast): void {
+    if (cast.key === 'skybreak' && !cast.liftedDone) {
+      for (const id of cast.liftedIds) {
+        const dummy = this.dummies.find((entry) => entry.id === id);
+        if (dummy) dummy.liftY = 0;
+      }
+    }
+    cast.handle.dispose();
+  }
+}

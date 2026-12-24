@@ -285,3 +285,89 @@ Revision 2, milestone 3 (five remaining spells): Time Fracture and Skybreak.
   to 2, shadows and the full HDR bloom/vignette/chromatic/shockwave/tone-mapping pipeline;
   Low uses pixel ratio 1, disables shadow maps and uses a lean RenderPass + ACES tone-map
   composer. Toggling recompiles scene materials and resizes both composers.
+
+Revision 2, milestone 4 (sigil drawing, Arc, cooldowns, four combos).
+
+## Sigil drawing and recognizer
+- Rebuilt `src/magic/recognizer.ts` as a $1-style unistroke recognizer: 64-point arc-length
+  resampling, centroid translation, RMS scale normalization, closed-form optimal rotation,
+  and `score = 1 - meanDistance / sqrt(2)`. A score under `CONFIG.magic.fizzleScore` (0.75)
+  fizzles and starts no cooldown. Empty strokes, dots and straight lines are rejected before
+  scoring.
+- Templates live in `src/magic/templates.ts`: Triangle (Starfall), Circle (Singularity),
+  Zigzag (Stormstep), Square (Titan Hand), V shape (Time Fracture) and Spiral (Skybreak).
+  Rotation correction is limited to 30 degrees after symmetry reduction: Triangle 120,
+  Square 90, Circle unlimited, Spiral unlimited (it has no fixed orientation), Zigzag and V
+  none. Reversed and mirrored strokes are compared for every template, and closed templates
+  compare all cyclic point shifts. Closed templates also require the stroke to actually be
+  closed (endpoint gap at most 30% of path length), which keeps an open V/^ from matching a
+  triangle.
+- Drawing works while pointer-locked: hold RMB to slow world time to 25% (eased, 12 in /
+  16 out), draw on the 2D overlay canvas with mouse deltas starting from screen centre, and
+  release to recognize and cast. Camera look, stroke capture and UI stay real time. A live
+  preview tints the stroke and labels the currently matched spell; fizzles show `FIZZLE`.
+  On release the spell casts at the camera-ray ground aim point clamped to the arena.
+- There is no element or form selection: the recognized sigil is the spell. Keys 1-6 cast the
+  same spells directly for testing and respect the same cooldowns. Cooldowns tick in world
+  time (slowed while drawing) and are shown per slot in the HUD.
+
+## Arc and cooldowns
+- Arc is a free LMB projectile (no cooldown): 26 m/s, gentle curve 0.38 rad/s alternating
+  left/right per shot, 1.25 s lifetime, 0.42 m collision radius, 10 damage. It uses a custom
+  shader crescent blade with trailing echoes and a point light; up to 8 can be active.
+- Cooldowns match the spec: Starfall 10 s, Singularity 12 s, Stormstep 8 s, Titan Hand 10 s,
+  Time Fracture 16 s, Skybreak 9 s. Trying to cast a cooling spell shows its remaining time
+  and costs nothing. A fizzle never starts a cooldown.
+
+## Spell balance chosen where the spec is silent
+- Starfall: 80 damage in a 5 m radius at the authored impact time (1.62 s effect time),
+  leaving the lab crater visual.
+- Singularity: pulls living enemies within 7.5 m toward its centre from 0.7 s to 3.3 s, then
+  bursts for 55 damage in 7.5 m. Enemy shots do not exist yet, so only enemies are pulled;
+  the rubble visual already pulls in.
+- Stormstep: 35 damage each to up to 5 enemies in an 18 m corridor (2.6 m half-width) along
+  the aim direction, in the lab effect's authored hit order. At the end of the release beat
+  the player teleports to the clamped aim point, so Stormstep really steps. The lab effect is
+  rotated, scaled and positioned so its lightning path starts at the player and ends at aim.
+- Titan Hand: grabs the alive enemy with the largest max HP (ties: nearest to aim, then id),
+  deals 70 grab damage, and slams for 45 in a 4.5 m radius at the slam point. With no enemy
+  it still slams at aim. The effect group is placed so its target orb sits on the grabbed
+  enemy and its authored slam point matches the gameplay slam point.
+- Time Fracture: dome radius 4.6 m, freezes enemies inside at 0.75 s, stores all damage dealt
+  to frozen enemies until shatter at 3.6 s, then applies stored damage doubled. Frozen
+  enemies are skipped by Singularity pull and Skybreak lift.
+- Skybreak: captures living enemies within 5 m (not frozen), lifts them to 3.2 m and draws
+  them 45% toward the centre, then slams them down at 2.95 s for 45 damage in 5.5 m. Dummies
+  gained `liftY` so they visibly rise, spin and drop.
+- Supernova (the arena-wide combo payoff) deals 120 damage to every living enemy on the
+  arena, with a dedicated arena-scale shader effect.
+
+## The four combos
+- Starfall into Singularity -> **SUPERNOVA**: if Starfall impacts while a Singularity is
+  still pulling and within its 7.5 m pull radius, the Singularity is consumed and the arena
+  Supernova triggers.
+- Stormstep through lifted enemies -> **CHAIN TEMPEST**: if any Skybreak is between lift start
+  and slam, Stormstep targets every lifted enemy (ignoring the 5-target cap) and draws chain
+  bolts from the player to each target.
+- Titan Hand throws an enemy into a Singularity -> **SINGULAR SLAM**: if a Singularity has
+  enough time left for the hand's 2.3 s slam (cast time + 2.3 s < 3.3 s) and the grabbed
+  enemy is within 8 m of it, Titan Hand slams toward it and doubles that Singularity burst
+  (55 -> 110).
+- Starfall on a Time Fracture -> **STASIS STAR**: Starfall aimed inside an active dome hangs
+  at its wind-up pose until the dome shatters, then resumes and impacts for triple damage
+  (240). Casting Time Fracture after Starfall also catches a Starfall still in the air.
+- Combo names appear in a large animated centre banner. Spell impact coordinates from the lab
+  effects are transformed through each cast's position, yaw and scale so shockwaves, chromatic
+  pulses and camera shake happen at the real world point. Transient effects (Supernova, chain
+  bolts) are managed separately from the six lab spells.
+
+## Integration notes
+- Training dummies remain the targets until milestone 5 replaces them with animated models.
+- `src/magic/spellSystem.ts` orchestrates casts, cooldowns and runtime hooks; cast state,
+  setup helpers and event processing are split into `castState.ts`, `castSetup.ts` and
+  `castEvents.ts` to keep files under 250 lines. Pure rules, Arc and combo detection live in
+  `rules.ts`, `arc.ts`, `combos.ts` and `cooldowns.ts`; the recognizer has its own Vitest
+  suite and spell-system integration tests cover Arc, cooldowns, all four combos, freeze
+  storage and damage values.
+- Verified with typecheck, 40 tests, production build and a headless Chrome DOM check of the
+  built HUD (six spell slots present, no script errors).
