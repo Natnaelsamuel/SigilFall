@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
+import { createFloorRunes } from './arenaRunes';
+import { createStoneMaterial } from './stoneMaterial';
 
 function makeRng(seed: number): () => number {
   let state = seed >>> 0;
@@ -11,32 +13,28 @@ function makeRng(seed: number): () => number {
 
 export function createArena(): THREE.Group {
   const group = new THREE.Group();
-  const { floorRadius, borderRadius, pillarCount, pillarRadius, playRadius } = CONFIG.arena;
+  const { floorRadius, borderRadius, pillarCount, pillarRadius } = CONFIG.arena;
 
-  const stone = new THREE.MeshStandardMaterial({
-    color: 0x1d2434,
-    roughness: 0.93,
+  const stone = createStoneMaterial({
+    colorA: 0x46546e,
+    colorB: 0x283247,
+    roughness: 0.88,
     metalness: 0.06,
-    flatShading: true,
+    scale: 0.32,
   });
-  const stoneDark = new THREE.MeshStandardMaterial({
-    color: 0x131925,
-    roughness: 0.96,
+  const stoneDark = createStoneMaterial({
+    colorA: 0x283247,
+    colorB: 0x151c2b,
+    roughness: 0.94,
     metalness: 0.04,
-    flatShading: true,
+    scale: 0.38,
   });
-  const trim = new THREE.MeshStandardMaterial({
-    color: 0x2b364c,
-    roughness: 0.86,
-    metalness: 0.12,
-    flatShading: true,
-  });
-  const rune = new THREE.MeshBasicMaterial({
-    color: 0x3d7fae,
-    transparent: true,
-    opacity: 0.5,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+  const trim = createStoneMaterial({
+    colorA: 0x55647e,
+    colorB: 0x303c55,
+    roughness: 0.8,
+    metalness: 0.14,
+    scale: 0.45,
   });
 
   const base = new THREE.Mesh(
@@ -52,21 +50,7 @@ export function createArena(): THREE.Group {
   floor.position.y = 0.01;
   floor.receiveShadow = true;
   group.add(floor);
-
-  const rings: Array<[number, number, number]> = [
-    [2.5, 2.68, 0.55],
-    [6.9, 7.06, 0.45],
-    [playRadius - 0.1, playRadius, 0.32],
-  ];
-  for (const [inner, outer, opacity] of rings) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 64), rune);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.025;
-    const mat = rune.clone();
-    mat.opacity = opacity;
-    ring.material = mat;
-    group.add(ring);
-  }
+  group.add(createFloorRunes());
 
   const border = new THREE.Mesh(new THREE.TorusGeometry(borderRadius, 0.34, 6, 72), trim);
   border.rotation.x = Math.PI / 2;

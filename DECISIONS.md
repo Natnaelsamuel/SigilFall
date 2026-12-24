@@ -116,3 +116,91 @@ Milestone 3 (Bolt, Nova and Wall for all four elements, mana, training dummies).
 - The 6.2 m ring lets a centre-cast Nova reach the dummies' bodies (6 m ring + 0.55 m dummy
   radius) so all 12 spells can be checked quickly from the spawn point; Wall at 3.4 m
   ahead sits between the player and the dummy straight ahead to demonstrate shot blocking.
+
+Revision 2, milestone 1 (remove old magic, HDR post-processing, VFX lab).
+
+## Removed old magic
+- Deleted the old elements, sigils, recognizer, stroke/slow time, forms, mana, spells,
+  reactions hooks, old spell VFX, old magic HUD/overlay and their tests. The active game is
+  back to arena, sky, third-person movement, dash, dummies and the sensitivity slider until
+  Revision 2 magic arrives in later milestones. Kept `src/enemies/dummy*` as test targets
+  because milestone 5 explicitly replaces the dummies with animated models.
+
+## HDR post-processing
+- Added `postprocessing` 6.39.6 (pinned). It was installed with `--legacy-peer-deps` because
+  its peer range ends at three `<0.188.0` while three is pinned to 0.188.0; the API used is
+  compatible and typechecks/builds cleanly.
+- `src/core/postFx.ts`: EffectComposer with `HalfFloatType` HDR buffers; RenderPass then one
+  EffectPass containing BloomEffect (mipmap blur), VignetteEffect, ChromaticAberrationEffect
+  and ACES Filmic ToneMappingEffect. Renderer uses `NoToneMapping`, sRGB output and
+  `toneMappingExposure` from `CONFIG.graphics.exposure`.
+- `pulseImpact(strength)` briefly boosts chromatic aberration and decays it on a real-time
+  curve. The lab's impact callback also starts camera shake; both share `ctx.impact(strength)`.
+
+## VFX lab (`?lab`)
+- `src/main.ts` routes `?lab` to `startLab`, otherwise `startGame`. The lab reuses arena,
+  sky, lighting and dummies, plus an orbiting hero camera (radius 13, height 6.2, look
+  height 1.4, slow 0.07 rad/s orbit, exponential shake decay).
+- Keys `1`–`6` replay Starfall, Singularity, Stormstep, Titan Hand, Time Fracture and
+  Skybreak in slow motion (`CONFIG.lab.slowMotion = 0.25`, effect time only; UI, camera and
+  post fx stay real time). `R` replays the last effect, list items are clickable, and
+  Starfall auto-plays shortly after load. UI shows current description and progress.
+- Every preview has a four-beat timeline (wind-up, release, impact, aftermath) with easing
+  curves, custom GLSL shader materials (scrolling noise, glowing fresnel edges, dissolve,
+  ribbon trails via TubeGeometry), floor decal shaders, lit rock debris with a custom
+  lighting/crack shader, soft circular GPU point particles (no plain square particles),
+  shockwave rings, point lights, camera shake and chromatic pulses. These are lab
+  prototypes; milestone 2 rebuilds Starfall to final quality and milestone 3 matches it for
+  the other five spells.
+- New shader/effect files live under `src/fx/` (`glsl.ts`, `surfaceMaterials.ts`,
+  `particles.ts`, `decalMaterials.ts`, `easing.ts`) and `src/fx/lab/` (one file per effect,
+  shared lab helpers and manager). Lab-only CSS is in `src/lab.css`.
+- Tests: easing curve behaviour and lab effect registry/build/update/dispose checks, plus
+  the kept movement and dummy tests. Sound and rigged models are still later milestones.
+
+Revision 2, milestone 2 (Starfall only, final quality in the lab).
+
+## Starfall
+- Rebuilt Starfall (`src/fx/lab/starfall.ts`, `starfallBuild.ts`, `starfallMaterials.ts`,
+  `starfallShared.ts`) while leaving the other five lab effects untouched. Timeline at
+  effect-time 4.1 s (0.25x slow motion in the lab): wind-up 0-1.05 s, release 1.05-1.62 s,
+  impact at 1.62 s, aftermath 1.62-4.1 s. All transforms, opacity and dissolve use the
+  easing curves (in/out cubic, out back, out expo, quadratic pulse); nothing is linear.
+- Wind-up: sky portal shader opens above the arena (polar spiral noise, glowing rim, dark
+  core), two counter-scaled layers and a rim torus; the meteor condenses to full size with a
+  wobbling molten-rock shader, additive energy shell and three orbiting molten moonlets; a
+  ground warning decal and rotating reticle (two rings + eight ticks) lock onto the target;
+  150 GPU motes spiral upward into the portal; a sky light ramps up and the camera rumbles.
+- Release: the portal implodes, the meteor accelerates downward with a tumbling spin while
+  three scrolling-noise TubeGeometry ribbons reveal behind it with uv masking, motes follow
+  its trail and the ground reticle flares/dissolves.
+- Impact: `ctx.impact` triggers the post-processing ShockWaveEffect screen distortion
+  (`src/core/postFx.ts`), chromatic aberration pulse and strong camera shake at the crater
+  position. Added a bright core flash, an expanding fire dome, a dissolving fire column
+  plume, two shockwave rings (ground ring + torus), a lava-crater shader (dark basalt rim,
+  flowing molten lake, glowing cracks) and a larger radial crack decal. 26 molten debris
+  chunks launch on eased arcs and later shrink/dissolve; 150 embers burst outward and 70
+  large warm smoke/haze particles rise from the crater.
+- Aftermath: the crater lake keeps scrolling and pulsing with a dedicated ground light while
+  the crack ring rotates and fades, embers drift and fade, smoke rises and fades, debris
+  cools/shrinks and dissolves, and the meteor's own shader dissolves. Both point lights fade
+  before disposal; the lab manager still disposes all geometry/materials at the end.
+- Lab context gained `rumble(strength)` (camera shake only) and optional impact world
+  position; `impact()` now also fires the shockwave distortion at that position. Config adds
+  shock amplitude/speed/radius/wave size under `CONFIG.graphics`.
+- Fix: ShockWaveEffect transforms UVs and cannot share an EffectPass with convolution effects
+  (Bloom/ChromaticAberration). It now runs in its own EffectPass, with tone mapping in a
+  final EffectPass; previously the EffectPass constructor threw before the lab UI was shown.
+  Switched the renderer shadow map to `PCFShadowMap` to clear the r188 removed-type warning.
+
+## Lab speed toggle, performance overlay and graphics quality
+- Lab speed toggle: `CONFIG.lab.speeds = [0.25, 0.5, 1]`; clickable speed buttons in the lab
+  header, `T` cycles speed, `[`/`]` step down/up. Only effect time is scaled.
+- Renderer is created in `src/main.ts` with `powerPreference: 'high-performance'`.
+- `PerfOverlay` (`src/ui/perfOverlay.ts`) shows a rolling FPS value (500 ms window, colour
+  coded) and the GPU name from `WEBGL_debug_renderer_info` (falling back to `gl.RENDERER`).
+- `GraphicsSettings` (`src/core/graphicsSettings.ts`) adds Low/High toggles in both the intro
+  overlay and lab header, persisted as `sigilfall.graphicsQuality`. High uses pixel ratio up
+  to 2, shadows and the full HDR bloom/vignette/chromatic/shockwave/tone-mapping pipeline;
+  Low uses pixel ratio 1, disables shadow maps and uses a lean RenderPass + ACES tone-map
+  composer. Toggling recompiles scene materials and resizes both composers.

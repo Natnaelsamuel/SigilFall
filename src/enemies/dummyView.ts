@@ -4,7 +4,13 @@ import type { DummyState } from './dummy';
 
 export interface DummyView {
   group: THREE.Group;
-  update(dummy: DummyState, dt: number, elapsed: number, camera: THREE.Camera): void;
+  update(
+    dummy: DummyState,
+    dt: number,
+    elapsed: number,
+    camera: THREE.Camera,
+    showBars?: boolean,
+  ): void;
 }
 
 export function createDummyView(dummy: DummyState): DummyView {
@@ -147,10 +153,19 @@ export function createDummyView(dummy: DummyState): DummyView {
   barGroup.add(fill);
 
   const tint = new THREE.Color();
+  const barWorld = new THREE.Vector3();
+  const toBar = new THREE.Vector3();
+  const forward = new THREE.Vector3();
 
   return {
     group,
-    update(state: DummyState, dt: number, elapsed: number, camera: THREE.Camera): void {
+    update(
+      state: DummyState,
+      dt: number,
+      elapsed: number,
+      camera: THREE.Camera,
+      showBars = true,
+    ): void {
       const step = Math.max(0, dt);
       const flash = state.hitFlash > 0 ? state.hitFlash / CONFIG.training.dummyHitFlash : 0;
       const push = flash * 0.28;
@@ -189,13 +204,21 @@ export function createDummyView(dummy: DummyState): DummyView {
         orbiter.scale.setScalar(state.alive ? 1 : 0.001);
       });
 
-      barGroup.visible = state.alive;
-      if (state.alive) {
-        const ratio = Math.max(0, Math.min(1, state.hp / state.maxHp));
-        fill.scale.x = Math.max(0.001, ratio);
-        fillMat.color.setHex(ratio < 0.35 ? 0xff6a4a : 0xffb347);
-        const worldYaw = Math.atan2(camera.position.x - state.x, camera.position.z - state.z);
-        barGroup.rotation.y = worldYaw - group.rotation.y;
+      barGroup.visible = false;
+      if (state.alive && showBars) {
+        barWorld.set(state.x, 3.0, state.z);
+        camera.getWorldDirection(forward);
+        toBar.copy(barWorld).sub(camera.position);
+        if (toBar.dot(forward) > 0.25) {
+          barGroup.visible = true;
+          const distance = camera.position.distanceTo(barWorld);
+          barGroup.scale.setScalar(Math.max(0.05, distance * CONFIG.training.healthBarScale));
+          const ratio = Math.max(0, Math.min(1, state.hp / state.maxHp));
+          fill.scale.x = Math.max(0.001, ratio);
+          fillMat.color.setHex(ratio < 0.35 ? 0xff6a4a : 0xffb347);
+          const worldYaw = Math.atan2(camera.position.x - state.x, camera.position.z - state.z);
+          barGroup.rotation.y = worldYaw - group.rotation.y;
+        }
       }
     },
   };

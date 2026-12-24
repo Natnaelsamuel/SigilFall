@@ -7,53 +7,59 @@
   </head>
   <body>
     <div id="app"></div>
-    <canvas id="sigil-layer"></canvas>
     <div id="overlay">
       <div class="panel">
         <h1>Sigilfall</h1>
         <p class="sub">A ruined temple adrift in the night</p>
         <p class="cta">Click to enter</p>
         <p class="keys"><b>WASD</b> move &nbsp;&middot;&nbsp; <b>Mouse</b> look &nbsp;&middot;&nbsp; <b>Space</b> dash</p>
-        <p class="keys"><b>Hold RMB</b> draw sigil &mdash; Triangle Fire &middot; Circle Frost &middot; Zigzag Storm &middot; Square Stone</p>
-        <p class="keys"><b>Z X C V</b> arm element &nbsp;&middot;&nbsp; <b>1 2 3</b> Bolt / Nova / Wall &nbsp;&middot;&nbsp; <b>LMB</b> cast</p>
+        <p class="keys">VFX lab: open <b>?lab</b> in the URL</p>
         <label class="setting">
           <span>Mouse sensitivity</span>
           <input id="sensitivity" type="range" min="0.25" max="2.5" step="0.05" value="1" />
           <output id="sensitivity-value">1.00x</output>
         </label>
+        <div class="setting">
+          <span>Graphics</span>
+          <div class="quality-toggle">
+            <button type="button" data-quality="low">Low</button>
+            <button type="button" data-quality="high" class="active">High</button>
+          </div>
+        </div>
       </div>
     </div>
     <div id="hud" class="hidden">
       <div class="reticle"></div>
-      <div class="slow-indicator">Time slowed &middot; 25%</div>
-      <div class="armed-card empty">
-        <span class="armed-label">Element</span>
-        <span class="armed-name">None</span>
-      </div>
-      <div class="bottom-bar">
-        <div class="form-bar">
-          <div class="form-pill active" data-form="bolt">
-            <span class="form-key">1</span><span class="form-name"></span><span class="form-cost"></span>
-          </div>
-          <div class="form-pill" data-form="nova">
-            <span class="form-key">2</span><span class="form-name"></span><span class="form-cost"></span>
-          </div>
-          <div class="form-pill" data-form="wall">
-            <span class="form-key">3</span><span class="form-name"></span><span class="form-cost"></span>
-          </div>
-        </div>
-        <div class="mana-meter">
-          <span class="mana-label">Mana</span>
-          <div class="mana-track"><div class="mana-fill"></div></div>
-          <span class="mana-value">100</span>
-        </div>
-        <div class="dash-meter">
-          <span class="dash-label">Dash</span>
-          <div class="dash-track"><div class="dash-fill"></div></div>
-        </div>
+      <div class="dash-meter">
+        <span class="dash-label">Dash</span>
+        <div class="dash-track"><div class="dash-fill"></div></div>
       </div>
     </div>
-    <div id="damage-layer"></div>
+    <div id="lab-ui" class="hidden">
+      <div class="lab-head">
+        <span class="lab-kicker">Sigilfall</span>
+        <h2 class="lab-title">VFX Lab</h2>
+        <div class="lab-controls">
+          <span class="lab-controls-label">Speed</span>
+          <div class="lab-speed" id="lab-speed"></div>
+          <span class="lab-controls-label">Graphics</span>
+          <div class="quality-toggle">
+            <button type="button" data-quality="low">Low</button>
+            <button type="button" data-quality="high" class="active">High</button>
+          </div>
+        </div>
+      </div>
+      <div class="lab-list" id="lab-list"></div>
+      <div class="lab-status">
+        <div class="lab-current" id="lab-current">Press 1–6 to replay an effect</div>
+        <div class="lab-progress"><div class="lab-progress-fill" id="lab-progress"></div></div>
+        <div class="lab-hint"><b>1–6</b> replay &nbsp;&middot;&nbsp; <b>T</b> speed &nbsp;&middot;&nbsp; <b>R</b> replay last &nbsp;&middot;&nbsp; click an effect too</div>
+      </div>
+    </div>
+    <div id="perf-overlay">
+      <span class="perf-fps" id="perf-fps">-- FPS</span>
+      <span class="perf-gpu" id="perf-gpu">GPU: detecting…</span>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

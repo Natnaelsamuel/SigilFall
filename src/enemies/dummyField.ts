@@ -25,10 +25,10 @@ export class DummyField {
     return damageDummy(dummy, amount, sourceX, sourceZ, tint);
   }
 
-  update(dt: number, elapsed: number, camera: THREE.Camera): void {
+  update(dt: number, elapsed: number, camera: THREE.Camera, showBars = true): void {
     updateDummies(this.dummies, dt);
     for (const dummy of this.dummies) {
-      this.views.get(dummy.id)?.update(dummy, dt, elapsed, camera);
+      this.views.get(dummy.id)?.update(dummy, dt, elapsed, camera, showBars);
     }
   }
 }

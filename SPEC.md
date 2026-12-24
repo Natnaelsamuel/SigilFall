@@ -60,3 +60,34 @@ Milestone prompts
 7.  Build milestone 7: bloom, particles, floor marks, sound, spellbook, title screen and a short tutorial. Then profile and fix frame drops. Check: a friend can play without you explaining anything.
 When something breaks
 Send: Bug: [what I did]. Expected: [x]. Got: [y]. Find the root cause before changing code. Paste any console errors, and attach a screenshot for visual problems, since this model reads images.
+Revision 2: new magic and graphics
+This replaces the magic system, the look, the Z X C V keys and milestones 4 to 7 above. The arena and night sky stay. Delete the old elements, forms, mana and reactions.
+Magic
+Left click fires Arc, a free curved blade of light for 10 damage. Everything else is drawn: hold right mouse, draw, release, and the spell casts where you aim. There is nothing else to select. Each spell has its own cooldown. Keys 1 to 6 cast them directly for testing.
+Sigil	Spell	What it does	Cooldown
+Triangle	Starfall	A huge burning rock drops after 1 s and leaves a lava crater. 80 damage	10 s
+Circle	Singularity	A black hole drags in enemies, shots and rubble for 3 s, then bursts	12 s
+Zigzag	Stormstep	You turn into lightning and strike through up to 5 enemies, 35 damage each	8 s
+Square	Titan Hand	A giant stone hand bursts from the floor, grabs the biggest enemy and slams it into others	10 s
+V shape	Time Fracture	A glass dome freezes everything inside for 3 s. Damage dealt is stored, then hits at once, doubled	16 s
+Spiral	Skybreak	A cyclone lifts enemies high, then slams them down	9 s
+Combos come from the physics of the spells:
+• Starfall into Singularity makes a Supernova that covers the arena.
+• Stormstep through lifted enemies chains to all of them.
+• Titan Hand can throw an enemy into a Singularity, doubling the burst.
+• Starfall on a Time Fracture hangs in the air, then lands with triple force.
+Enemy changes
+The Brute takes half damage unless lifted, grabbed or time-frozen. The boss shield breaks for 6 s when hit by any combo, and only then takes damage.
+Graphics
+• Render in HDR with ACES tone mapping and the postprocessing library: bloom, vignette, slight chromatic aberration on impacts.
+• Spells use custom GLSL shaders with scrolling noise, glowing edges and dissolve. No flat single-color meshes and no plain square particles.
+• Every spell has four beats: wind-up, release, impact, aftermath. Impacts add screen distortion, a shockwave, lit debris, floor decals and camera shake.
+• Motion uses easing curves and ribbon trails. Nothing moves or fades linearly.
+• Characters are free CC0 rigged and animated models from the KayKit or Quaternius packs, with blended animations.
+New milestones
+1.  Read SPEC.md, especially Revision 2. Remove the old magic. Set up HDR post-processing and a VFX lab scene (open with ?lab) where keys 1 to 6 replay each effect in slow motion.
+2.  In the lab, build Starfall only, to final quality, with all four beats. Do not go on until you love it.
+3.  Build the other five spells one at a time, matching Starfall's quality. Stop after each for my review.
+4.  Connect the spells to sigil drawing, add Arc, cooldowns and the four combos.
+5.  Replace the player and dummies with the animated models I put in public/models.
+6.  Then run the old milestones 5 to 7, using the enemy changes above.

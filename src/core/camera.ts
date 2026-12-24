@@ -6,10 +6,8 @@ export class ThirdPersonCamera {
   pitch: number = CONFIG.camera.startPitch;
   private sensitivity: number = CONFIG.camera.sensitivity;
   private fovKick = 0;
-  private focus = new THREE.Vector3();
   private look = new THREE.Vector3();
   private desired = new THREE.Vector3();
-  private placed = false;
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
 
@@ -37,15 +35,7 @@ export class ThirdPersonCamera {
       this.camera.updateProjectionMatrix();
     }
 
-    this.focus.set(px, c.lookHeight, pz);
-    if (!this.placed) {
-      this.look.copy(this.focus);
-    } else {
-      this.look.x = THREE.MathUtils.damp(this.look.x, this.focus.x, c.followRate, dt);
-      this.look.y = THREE.MathUtils.damp(this.look.y, this.focus.y, c.followRate, dt);
-      this.look.z = THREE.MathUtils.damp(this.look.z, this.focus.z, c.followRate, dt);
-    }
-
+    this.look.set(px, c.lookHeight, pz);
     const cosPitch = Math.cos(this.pitch);
     this.desired.set(
       this.look.x + Math.sin(this.yaw) * cosPitch * c.distance,
@@ -54,15 +44,7 @@ export class ThirdPersonCamera {
     );
     if (this.desired.y < 0.6) this.desired.y = 0.6;
 
-    if (!this.placed) {
-      this.camera.position.copy(this.desired);
-      this.placed = true;
-    } else {
-      this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.desired.x, 24, dt);
-      this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.desired.y, 24, dt);
-      this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.desired.z, 24, dt);
-    }
-
+    this.camera.position.copy(this.desired);
     this.camera.lookAt(this.look);
   }
 }
