@@ -371,3 +371,65 @@ Revision 2, milestone 4 (sigil drawing, Arc, cooldowns, four combos).
   storage and damage values.
 - Verified with typecheck, 40 tests, production build and a headless Chrome DOM check of the
   built HUD (six spell slots present, no script errors).
+
+## Human battle mage player (stage 1: body and proportions)
+- Replaced the placeholder player with a procedural human battle mage in `src/player/`,
+  matching the warm skin, dark auburn hair and cyan glowing eyes of `reference.png`. No
+  downloaded models; the body is built from smooth lofted rings and smooth lathe profiles
+  (`src/player/loft.ts`), never stacked boxes, spheres or cones.
+- Proportions live in `src/player/proportions.ts`: 1.8 m tall, 0.24 m head height (7.5
+  heads), shoulders at 1.45 m, hips at 0.98 m, knees at 0.50 m, ankles at 0.08 m, with
+  natural shoulder/hip widths and limb lengths.
+- `src/player/skeleton.ts` builds a joint hierarchy of hips, spine, chest, neck, head,
+  shoulders, elbows, hands, thighs, knees and feet. Every mesh is attached to its bone
+  (torso segments, head, upper/forearm, hands, thighs, shins, feet) with rounded lofted
+  caps overlapping at joints so bending will not open gaps.
+- The head is a smooth lathed skull with simple brow ridges, a lofted nose, a smooth jaw
+  tube and lathed cyan eyes. A tilted lathed hair cap gives a simple hairline.
+- Materials in `src/player/materials.ts` distinguish skin, hair, cloth and metal (cloth and
+  metal are ready for the clothing pass) with a shared procedural PMREM environment map and
+  an injected Fresnel rim term. The face/eye glow is the only bloom source in the body pass.
+- `?model` shows the body on the existing turntable, now with a `B` skeleton overlay toggle
+  and `T` turntable toggle. Clothing, hair refinement and eased idle/run/dash/cast/hit
+  animation are intentionally left for the next pass.
+
+## Human battle mage (stage 2: outfit, hair and animation)
+- Dressed the body in layered battle-mage gear built from the same smooth lofted/lathed
+  system in `src/player/clothing.ts`: dark cloth tunic and sleeves/trousers, open metal
+  cuirass with high gorget collar, stacked lofted pauldrons, bracers, greaves with knee
+  caps, leather belt and boots with metal toe caps, plus glowing cyan rune lines/rings on
+  the chest, shoulders, bracers and greaves. No box/sphere/cone primitives.
+- Added split cloth coat tails (front, back and side panels) on the hips and a two-panel
+  back mantle with metal/rune shoulder clasps on the chest. `src/player/cloth.ts` animates
+  every cloth panel per-vertex with idle sway, run/dash wind streaming, lift and stride
+  flutter; panels are excluded from dash afterimages.
+- Refined the auburn hair with swept-back lofted strands framing the face. Added leather
+  and emissive rune materials alongside cloth, metal, skin, hair and glowing eyes.
+- `src/player/cast.ts` defines six distinct eased cast poses (windup/strike/settle) with
+  shoulder/elbow/hand, spine, chest and head targets; `src/player/animate.ts` blends idle
+  breathing, run cycle (leg stride, knee/foot follow-through, opposite arm swing, torso
+  counter-twist, lean), dash lean/arm sweep, cast poses and hit recoil/stagger using damped
+  bone rotations and eased weights. A spell-tinted rune ring and point light appear on the
+  casting hand during casts; dash spawns fading cyan afterimages from `src/player/afterimage.ts`.
+- `?model` now drives the same `PlayerView` and exposes preview controls: `R` run, `Space`
+  dash, `C` cast (or `1–6` for a specific spell), `H` hit, `B` skeleton overlay and `T`
+  turntable. Verified with typecheck, 48 tests, production build and headless Chrome smoke
+  checks of both `?model` and the main game with no script/shader errors.
+
+## Movement polish: grounded IK gait and layered easing
+- Replaced the sinusoidal run with a phase-based foot cycle and two-bone leg IK in
+  `src/player/animate.ts`: stance/swing phases with duty factor, heel-strike/toe-off foot
+  pitch, swing lift, forward/back stride reach, pelvis crouch and double-frequency bob.
+  Hips lower during gait so the IK can reach the stride without stretching legs, and foot
+  targets are solved in hip space so feet stay planted at ground height while the body moves.
+- Pelvis, spine and chest now counter-rotate and lean over planted legs instead of rotating
+  the whole visual root; head/neck counter-stabilize the gaze. Arm swing uses a lagged phase,
+  elbow follow-through, outward shoulder abduction and hand wrist drag for overlapping motion.
+- Motion/idle/dash blends use slower damping for weightier starts and stops; stride cadence
+  scales with smoothed speed (about 1.55–2.75 Hz). Idle adds layered low-frequency breathing,
+  weight shift, arm sway, head drift and cloth sway.
+- Softened locomotion physics in `src/config.ts` / `src/core/movement.ts`: acceleration
+  and deceleration are lower (26 / 22 m/s²) and facing turns with framerate-independent
+  exponential smoothing (9.5 rate) instead of snapping at a constant angular speed.
+- Verified with typecheck, 49 tests (including a run-cycle foot-height/smoothness test),
+  production build and headless Chrome smoke checks.

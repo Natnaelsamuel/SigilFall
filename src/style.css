@@ -404,3 +404,118 @@ body {
   color: #bfe9ff;
   font-weight: 600;
 }
+#model-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+#model-ui.hidden {
+  display: none;
+}
+.model-head {
+  position: absolute;
+  top: 1.8rem;
+  left: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.model-kicker {
+  font-size: 0.68rem;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: #7f9cc4;
+}
+.model-title {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 300;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: #eaf4ff;
+  text-shadow: 0 0 24px rgba(110, 190, 255, 0.45);
+}
+.model-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #8fa6c6;
+}
+.model-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 1.8rem;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+  pointer-events: auto;
+}
+.model-current {
+  font-size: 0.7rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: #cfe8ff;
+  text-shadow: 0 0 14px rgba(120, 200, 255, 0.55);
+}
+.model-gestures {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+.model-gesture {
+  --accent: #8fb8ff;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(120, 170, 230, 0.2);
+  border-left: 2px solid var(--accent);
+  background: rgba(6, 12, 24, 0.62);
+  color: #b9cdea;
+  font: inherit;
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(5px);
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease, transform 160ms ease;
+}
+.model-gesture:hover {
+  border-color: var(--accent);
+  background: rgba(14, 24, 44, 0.85);
+  color: #f2f9ff;
+  transform: translateY(-2px);
+}
+.model-gesture-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-size: 0.6rem;
+  color: var(--accent);
+}
+.model-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.model-hint {
+  font-size: 0.62rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #7089aa;
+}
+.model-hint b {
+  color: #c6dcf8;
+}

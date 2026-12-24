@@ -1,0 +1,101 @@
+import * as THREE from 'three';
+import { CONFIG } from '../config';
+import type { PlayerState } from '../core/movement';
+import { easeInOutCubic, easeOutCubic } from '../fx/easing';
+import { spellByKey } from '../magic/spells';
+import type { SpellKey } from '../magic/types';
+import { AfterimageSystem } from './afterimage';
+import { animateMage } from './animate';
+import { createMageRig } from './build';
+import { castFor, evaluateCast, type CastDefinition, type CastPose } from './cast';
+import { createMageEnvMap } from './materials';
+import type { MageRig } from './rig';
+
+export interface PlayerView {
+  group: THREE.Group;
+  rig: MageRig;
+  sync(state: PlayerState, dt: number, elapsed: number): void;
+  playCast(key: SpellKey): void;
+  playHit(): void;
+}
+
+const HIT_DURATION = 0.46;
+
+export function createPlayerView(
+  renderer?: THREE.WebGLRenderer,
+  scene?: THREE.Scene,
+): PlayerView {
+  const envMap = renderer ? createMageEnvMap(renderer) : null;
+  const rig = createMageRig(envMap);
+  const afterimage = new AfterimageSystem(scene ?? null);
+
+  let cast: { def: CastDefinition; time: number } | null = null;
+  let hitTime = -1;
+  let stride = 0;
+  let motion = 0;
+  let dashBlend = 0;
+  let idle = 1;
+
+  return {
+    group: rig.root,
+    rig,
+    sync(state: PlayerState, dt: number, elapsed: number): void {
+      const step = Math.max(0, dt);
+      const speed = Math.hypot(state.vx, state.vz);
+      const dashing = state.dashTime > 0;
+      const targetMotion = Math.min(1.5, speed / CONFIG.player.maxSpeed);
+      motion = THREE.MathUtils.damp(motion, targetMotion, 5.5, step);
+      dashBlend = THREE.MathUtils.damp(dashBlend, dashing ? 1 : 0, 14, step);
+      const moving = speed > 0.35 && !dashing;
+      idle = THREE.MathUtils.damp(idle, moving || dashing ? 0 : 1, 3.5, step);
+      stride += step * Math.PI * 2 * (1.55 + Math.min(motion, 1) * 1.2);
+
+      let castPose: CastPose | null = null;
+      let castWeight = 0;
+      if (cast) {
+        cast.time += step;
+        const sample = evaluateCast(cast.def, cast.time);
+        if (!sample.active) cast = null;
+        else {
+          castPose = sample.pose;
+          castWeight = sample.weight;
+        }
+      }
+
+      let hitWeight = 0;
+      if (hitTime >= 0) {
+        hitTime += step;
+        if (hitTime >= HIT_DURATION) {
+          hitTime = -1;
+        } else {
+          const t = hitTime / HIT_DURATION;
+          hitWeight =
+            t < 0.18
+              ? easeOutCubic(t / 0.18)
+              : 1 - easeInOutCubic((t - 0.18) / 0.82);
+        }
+      }
+
+      rig.root.position.set(state.x, 0, state.z);
+      rig.root.rotation.y = state.facing;
+      animateMage(
+        rig,
+        { motion, dash: dashBlend, idle, stride, castPose, castWeight, hitWeight },
+        step,
+        elapsed,
+      );
+
+      if (dashing) rig.root.updateMatrixWorld(true);
+      afterimage.update(step, dashing, rig.meshes);
+    },
+    playCast(key: SpellKey): void {
+      cast = { def: castFor(key), time: 0 };
+      const spell = spellByKey(key);
+      rig.castGlow.material.color.copy(new THREE.Color(spell.tint).multiplyScalar(2.6));
+      rig.castGlow.light.color.set(spell.tint);
+    },
+    playHit(): void {
+      hitTime = 0;
+    },
+  };
+}

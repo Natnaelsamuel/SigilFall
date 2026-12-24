@@ -10,9 +10,9 @@ export const CONFIG = {
   },
   player: {
     maxSpeed: 6.8,
-    acceleration: 52,
-    deceleration: 38,
-    turnRate: 14,
+    acceleration: 26,
+    deceleration: 22,
+    turnRate: 9.5,
     dashSpeed: 22,
     dashDuration: 0.14,
     dashCooldown: 1.5,

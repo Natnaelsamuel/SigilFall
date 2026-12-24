@@ -100,8 +100,8 @@ export function updatePlayer(state: PlayerState, input: MoveInput, dt: number): 
 
   if (targetFacing !== null) {
     const diff = shortestAngle(state.facing, targetFacing);
-    const maxTurn = player.turnRate * dt;
-    state.facing += Math.abs(diff) <= maxTurn ? diff : Math.sign(diff) * maxTurn;
+    const turn = 1 - Math.exp(-player.turnRate * dt);
+    state.facing += diff * turn;
   }
 
   state.x += state.vx * dt;

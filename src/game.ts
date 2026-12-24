@@ -39,7 +39,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
   new GraphicsSettings(renderer, scene, postFx);
 
   const player = createPlayerState();
-  const playerView = createPlayerView();
+  const playerView = createPlayerView(renderer, scene);
   scene.add(playerView.group);
   const dummyField = new DummyField(scene);
 
@@ -141,7 +141,9 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
         const match = recognizeStroke(points);
         if (match) {
           const spell = spellByKey(match.spellKey);
-          spellSystem.castBySigil(match.sigil, aim.x, aim.z, player);
+          if (spellSystem.castBySigil(match.sigil, aim.x, aim.z, player)) {
+            playerView.playCast(spell.key);
+          }
           strokeCanvas.end(points, spell.accent);
         } else {
           strokeCanvas.end(points, '#ff8a8a');
@@ -155,7 +157,9 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     if (active) {
       for (const spell of SPELLS) {
         if (input.consumePress(`Digit${spell.id}`)) {
-          spellSystem.cast(spell.key, aim.x, aim.z, player);
+          if (spellSystem.cast(spell.key, aim.x, aim.z, player)) {
+            playerView.playCast(spell.key);
+          }
         }
       }
       if (input.consumeClick()) {

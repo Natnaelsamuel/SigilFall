@@ -3,6 +3,7 @@ import './style.css';
 import { CONFIG } from './config';
 import { startLab } from './fx/lab/lab';
 import { startGame } from './game';
+import { startModel } from './model/modelPage';
 import { PerfOverlay } from './ui/perfOverlay';
 
 const app = document.querySelector<HTMLDivElement>('#app');
@@ -20,5 +21,6 @@ app.appendChild(renderer.domElement);
 const perf = new PerfOverlay(renderer);
 
 const params = new URLSearchParams(window.location.search);
-if (params.has('lab')) startLab(renderer, perf);
+if (params.has('model')) startModel(renderer, perf);
+else if (params.has('lab')) startLab(renderer, perf);
 else startGame(renderer, perf);
