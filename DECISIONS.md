@@ -188,6 +188,25 @@ Revision 2, milestone 2 (Starfall only, final quality in the lab).
 - Lab context gained `rumble(strength)` (camera shake only) and optional impact world
   position; `impact()` now also fires the shockwave distortion at that position. Config adds
   shock amplitude/speed/radius/wave size under `CONFIG.graphics`.
+
+Revision 2, milestone 3 (five remaining spells, one at a time): Singularity.
+
+- Rebuilt Singularity (`src/fx/lab/singularity.ts`, `singularityBuild.ts`,
+  `singularityMaterials.ts`, `singularityShared.ts`) to Starfall quality; the other four lab
+  effects remain untouched. Timeline at effect-time 4.45 s: wind-up 0-0.7 s, pull 0.7-3.3 s,
+  burst at 3.3 s, aftermath 3.3-4.45 s.
+- Wind-up/pull: custom opaque event-horizon shader sphere with violet fresnel rim, additive
+  lensing shell, two photon rings, two tilted accretion disks with polar spiral noise,
+  five scrolling-noise spiral TubeGeometry streams, a gravity-well floor shader (dark core,
+  spinning rings, pulsing inner ring), 20 rubble chunks lifted and spiralled in with tidal
+  spin, 170 GPU motes streaming inward, rising violet/ground lights, and camera rumble.
+- Burst: `ctx.impact` at the core fires shockwave screen distortion, chromatic pulse and
+  strong shake. Bright flash, expanding energy dome, two shockwave rings, expanding crack
+  decal, 22 lit burst-debris chunks on eased arcs, 170 outward embers, 55 haze particles and
+  two decaying point lights; gravity decal expands/fades, ribbons/disk/core dissolve or
+  implode, and all geometry/materials dispose at the end.
+- Verified in headless Chrome by dispatching key 2: lab switches to Singularity with no
+  console/shader errors; typecheck, tests and build pass.
 - Fix: ShockWaveEffect transforms UVs and cannot share an EffectPass with convolution effects
   (Bloom/ChromaticAberration). It now runs in its own EffectPass, with tone mapping in a
   final EffectPass; previously the EffectPass constructor threw before the lab UI was shown.

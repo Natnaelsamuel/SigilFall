@@ -1,211 +1,202 @@
-import * as THREE from 'three';
 import { easeInCubic, easeOutBack, easeOutCubic, easeOutExpo, lerp, segment } from '../easing';
-import { createDecalMaterial } from '../decalMaterials';
-import { createEnergyMaterial, createRockMaterial, createVoidMaterial } from '../surfaceMaterials';
-import { addLight, disposeGroup, makeParticles, makeRibbon, setUniform } from './labCommon';
+import { disposeGroup, setUniform } from './labCommon';
+import { buildSingularityStage } from './singularityBuild';
+import { CENTER_Y, DURATION, PULL_END, WINDUP_END } from './singularityShared';
 import type { LabEffectDefinition, LabEffectHandle } from './labTypes';
-
-const DURATION = 3.7;
-const PULL_END = 2.9;
-const CENTER_Y = 1.8;
 
 export const singularity: LabEffectDefinition = {
   id: 2,
   name: 'Singularity',
   sigil: 'Circle',
-  blurb: 'A black hole drags everything in for 3 s, then bursts',
+  blurb: 'A black hole drags in enemies, shots and rubble for 3 s, then bursts',
   accent: '#b07cff',
   duration: DURATION,
   create(ctx): LabEffectHandle {
-    const group = new THREE.Group();
-    const voidA = 0x4b1bd6;
-    const voidB = 0xd9a8ff;
-
-    const voidMat = createVoidMaterial({ colorA: voidA, colorB: voidB, intensity: 2.4 });
-    const rimMat = createEnergyMaterial({ colorA: voidA, colorB: voidB, intensity: 2.4, opacity: 0.5, noiseScale: 3.2, scroll: 0.9, edge: 1.2 });
-    const discMat = createEnergyMaterial({ colorA: voidA, colorB: voidB, intensity: 2.9, noiseScale: 3.8, scroll: 1.2, edge: 1.4 });
-    const ribbonMat = createEnergyMaterial({ colorA: 0x7a3bff, colorB: voidB, intensity: 2.3, opacity: 0.6, noiseScale: 2.6, scroll: 1.1, edge: 0.8 });
-    const flashMat = createEnergyMaterial({ colorA: 0xb07cff, colorB: 0xffffff, intensity: 4.2, noiseScale: 3.0, scroll: 0.6 });
-    const shockMat = createEnergyMaterial({ colorA: voidA, colorB: voidB, intensity: 3.0, noiseScale: 2.8, scroll: 0.5 });
-    const decalMat = createDecalMaterial({ colorA: voidA, colorB: voidB, intensity: 2.5, opacity: 0 });
-
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.95, 32, 24), voidMat);
-    core.position.y = CENTER_Y;
-    const rim = new THREE.Mesh(new THREE.IcosahedronGeometry(1.18, 2), rimMat);
-    rim.position.y = CENTER_Y;
-    group.add(core, rim);
-
-    const disc = new THREE.Mesh(new THREE.RingGeometry(1.25, 2.7, 96), discMat);
-    disc.rotation.x = -Math.PI / 2 + 0.28;
-    disc.position.y = CENTER_Y;
-    group.add(disc);
-
-    const disc2 = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.45, 72), discMat);
-    disc2.rotation.x = -Math.PI / 2 - 0.3;
-    disc2.position.y = CENTER_Y + 0.1;
-    group.add(disc2);
-
-    const vortex = new THREE.Group();
-    for (let k = 0; k < 4; k++) {
-      const points: THREE.Vector3[] = [];
-      for (let i = 0; i < 24; i++) {
-        const t = i / 23;
-        const angle = t * Math.PI * 2.1 + (k / 4) * Math.PI * 2;
-        const radius = lerp(3.0, 1.1, t);
-        points.push(new THREE.Vector3(Math.cos(angle) * radius, 0.4 + t * 3.1, Math.sin(angle) * radius));
-      }
-      const ribbon = makeRibbon(points, 0.075, ribbonMat, 64, 5);
-      ribbon.position.y = CENTER_Y - 1.2;
-      vortex.add(ribbon);
-    }
-    group.add(vortex);
-
-    const decal = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), decalMat);
-    decal.rotation.x = -Math.PI / 2;
-    decal.position.y = 0.035;
-    group.add(decal);
-
-    const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), flashMat);
-    flash.position.y = CENTER_Y;
-    flash.visible = false;
-    group.add(flash);
-
-    const shock = new THREE.Mesh(new THREE.RingGeometry(0.74, 1, 96), shockMat);
-    shock.rotation.x = -Math.PI / 2;
-    shock.position.y = 0.08;
-    shock.visible = false;
-    group.add(shock);
-
-    const rubbleMat = createRockMaterial({ color: 0x2a1e3a, emissive: 0x7a3bff, intensity: 1.8, noiseScale: 2.4 });
-    const rubbleGeo = new THREE.DodecahedronGeometry(0.38, 0);
-    const rubble: THREE.Mesh[] = [];
-    const rubbleData: Array<{ angle: number; radius: number; delay: number; lift: number }> = [];
-    for (let i = 0; i < 12; i++) {
-      const chunk = new THREE.Mesh(rubbleGeo, rubbleMat);
-      rubble.push(chunk);
-      group.add(chunk);
-      rubbleData.push({
-        angle: (i / 12) * Math.PI * 2 + i * 0.4,
-        radius: 4.6 + ((i * 0.618) % 1) * 2.4,
-        delay: (i % 5) * 0.14,
-        lift: ((i * 0.37) % 1) * 1.5,
-      });
-    }
-
-    const motes = makeParticles(ctx, 130, voidA, voidB, 0.4, 1.05, 3.1);
-    group.add(motes.points);
-
-    const light = addLight(group, 0x9b6bff, 0, 26);
-    light.position.set(0, CENTER_Y, 0);
-    const materials = [voidMat, rimMat, discMat, ribbonMat, flashMat, shockMat, decalMat, rubbleMat];
+    const {
+      group, materials, horizonMat, accretionMat, gravityMat, lensMat, photonMat,
+      ribbonMat, flashMat, domeMat, shockMat, crackMat, rubbleMat, debrisMat, core,
+      lens, photonA, photonB, diskA, diskB, vortex, gravityDecal, cracks, flash,
+      dome, shock, shock2, pullRubble, pullData, burstDebris, debrisData, embers,
+      haze, coreLight, groundLight,
+    } = buildSingularityStage(ctx);
 
     let impacted = false;
 
     return {
       group,
-      update(time: number, _dt: number): void {
+      update(time: number): void {
         for (const material of materials) setUniform(material, 'uTime', time);
-        const windup = segment(time, 0, 0.55);
-        const pull = segment(time, 0.55, PULL_END);
+        const windup = segment(time, 0, WINDUP_END);
+        const pull = segment(time, WINDUP_END, PULL_END);
         const after = segment(time, PULL_END, DURATION);
 
         if (!impacted && time >= PULL_END) {
           impacted = true;
-          ctx.impact(1.4);
+          ctx.impact(1.85, 0, CENTER_Y, 0);
+        }
+        if (time < PULL_END) {
+          ctx.rumble(0.04 + windup * 0.08 + pull * 0.13 + Math.sin(time * 9) * 0.02 * (0.25 + pull));
         }
 
-        const wind = easeOutBack(windup);
-        const collapsed = time < PULL_END ? 1 : 0;
+        const preBurst = time < PULL_END;
+        const wind = Math.min(1.06, easeOutBack(segment(time, 0.05, 0.85)));
+        const shrivel = easeInCubic(segment(time, PULL_END - 0.14, PULL_END));
+        const collapse = preBurst ? 1 - shrivel * 0.9 : 0;
 
-        core.visible = collapsed > 0;
-        rim.visible = collapsed > 0;
-        disc.visible = collapsed > 0;
-        disc2.visible = collapsed > 0;
+        core.visible = time > 0.03 && time < PULL_END + 0.05;
+        lens.visible = core.visible;
+        photonA.visible = core.visible;
+        photonB.visible = core.visible;
+        core.scale.setScalar(Math.max(0.01, wind * (0.82 + pull * 0.3) * collapse));
+        lens.scale.setScalar(Math.max(0.01, wind * (0.9 + pull * 0.3) * collapse));
+        lens.rotation.set(time * 0.3, time * 0.5, time * 0.2);
+        photonA.scale.setScalar(Math.max(0.01, wind * (0.95 + pull * 0.18) * (1 - shrivel * 0.7)));
+        photonB.scale.setScalar(Math.max(0.01, wind * (1.0 + pull * 0.22) * (1 - shrivel * 0.7)));
+        photonA.rotation.z = time * 1.2;
+        photonB.rotation.z = -time * 0.8;
+        setUniform(horizonMat, 'uIntensity', 2.2 + pull * 1.4 + 0.3 * Math.sin(time * 8));
+        setUniform(photonMat, 'uOpacity', 0.55 + pull * 0.4);
+        setUniform(lensMat, 'uOpacity', 0.45 + pull * 0.45);
+
+        const diskGrow = easeOutCubic(segment(time, 0.1, 0.95));
+        const diskScale = Math.max(0.01, wind * (1 + pull * 0.35) * (1 - shrivel * 0.9));
+        diskA.visible = time > 0.08 && time < PULL_END + 0.05;
+        diskB.visible = diskA.visible;
+        diskA.scale.setScalar(3.4 * diskScale);
+        diskB.scale.setScalar(2.7 * diskScale);
+        diskA.rotation.set(-Math.PI / 2 + 0.2, 0, time * (0.8 + pull * 4.2));
+        diskB.rotation.set(-Math.PI / 2 - 0.42, 0, -time * (1.0 + pull * 5.2));
+        setUniform(accretionMat, 'uOpacity', diskGrow * (0.55 + windup * 0.35) * (1 - shrivel * 0.7));
+        setUniform(accretionMat, 'uIntensity', 2.3 + pull * 1.5 + 0.25 * Math.sin(time * 7));
+
         vortex.visible = time > 0.12 && time < PULL_END + 0.25;
+        vortex.rotation.y = time * (0.8 + pull * 3.0) + pull * pull * 1.5;
+        vortex.scale.setScalar(Math.max(0.01, wind * (0.85 + pull * 0.2) * (1 - shrivel * 0.5)));
+        setUniform(ribbonMat, 'uReveal', Math.min(1.06, easeOutCubic(segment(time, 0.1, 1.0)) * 1.06));
+        setUniform(ribbonMat, 'uDissolve', easeOutCubic(segment(time, PULL_END - 0.05, PULL_END + 0.4)) * 1.25);
+        setUniform(ribbonMat, 'uOpacity', (0.5 + windup * 0.3) * (time > PULL_END ? 1 - easeOutCubic(segment(time, PULL_END, PULL_END + 0.45)) : 1));
 
-        core.scale.setScalar(Math.max(0.01, wind * (0.9 + Math.sin(time * 7) * 0.06) * (0.55 + 0.45 * Math.abs(1 - pull * 2))));
-        rim.scale.setScalar(Math.max(0.01, wind * (1.0 + Math.sin(time * 5) * 0.08)));
-        rim.rotation.set(time * 1.2, time * 1.8, time * 0.7);
-        disc.scale.setScalar(Math.max(0.01, wind * (0.9 + pull * 0.5)));
-        disc.rotation.z = time * (1.5 + pull * 3.2);
-        disc2.rotation.z = -time * (2.2 + pull * 4.0);
-        disc2.scale.setScalar(Math.max(0.01, wind * (0.7 + pull * 0.3)));
+        const decalGrow = easeOutCubic(segment(time, 0.05, 1.0));
+        const decalFade = time < PULL_END ? 1 : 1 - easeInCubic(segment(time, DURATION - 1.0, DURATION));
+        const decalPulse = 0.55 + 0.2 * Math.sin(time * 6) ** 2 + pull * 0.2;
+        gravityDecal.scale.setScalar(Math.max(0.01, (0.25 + decalGrow * 5.4) * (1 + easeOutCubic(segment(time, PULL_END, PULL_END + 0.6)) * 0.9)));
+        setUniform(gravityMat, 'uOpacity', (time < PULL_END ? decalGrow * decalPulse : (0.85 + 0.15 * Math.sin(time * 9))) * decalFade);
+        setUniform(gravityMat, 'uIntensity', 1.7 + pull * 1.3);
+        setUniform(gravityMat, 'uCharge', pull);
 
-        vortex.scale.setScalar(Math.max(0.01, wind * (0.8 + pull * 0.35)));
-        vortex.rotation.y = time * (1.2 + pull * 3.5);
-        setUniform(ribbonMat, 'uDissolve', easeOutCubic(segment(time, PULL_END - 0.1, PULL_END + 0.5)) * 1.25);
-        setUniform(ribbonMat, 'uOpacity', 0.62 * (1 - easeOutCubic(segment(time, PULL_END, PULL_END + 0.7))));
+        cracks.visible = time >= PULL_END;
+        if (cracks.visible) {
+          cracks.scale.setScalar(Math.max(0.01, easeOutCubic(segment(time, PULL_END, PULL_END + 1.4)) * 11.5));
+          cracks.rotation.z = time * 0.16;
+          setUniform(crackMat, 'uOpacity', easeOutCubic(segment(time, PULL_END + 0.05, PULL_END + 0.45)) * (1 - easeInCubic(segment(time, DURATION - 1.0, DURATION))) * 0.9);
+        }
 
-        decal.scale.setScalar(0.4 + wind * 4.8);
-        setUniform(decalMat, 'uOpacity', time < PULL_END
-          ? wind * (0.55 + 0.25 * Math.sin(time * 6) ** 2)
-          : 0.8 * (1 - easeInCubic(after)));
-        setUniform(decalMat, 'uIntensity', 2.5 + pull * 1.3);
-
-        const flashP = segment(time, PULL_END, PULL_END + 0.55);
+        const flashP = segment(time, PULL_END, PULL_END + 0.58);
         flash.visible = time >= PULL_END && flashP < 1;
         if (flash.visible) {
-          flash.scale.setScalar(0.5 + easeOutExpo(flashP) * 5.6);
-          flash.rotation.set(time * 2, time * 3, time * 1.6);
+          flash.scale.setScalar(0.5 + easeOutExpo(flashP) * 5.8);
+          flash.rotation.set(time * 2, time * 3, time * 1.5);
           setUniform(flashMat, 'uOpacity', (1 - flashP) * 1.25);
           setUniform(flashMat, 'uDissolve', easeOutCubic(flashP) * 1.15);
         }
-
-        const shockP = segment(time, PULL_END, PULL_END + 1.0);
+        const domeP = segment(time, PULL_END, PULL_END + 0.9);
+        dome.visible = time >= PULL_END && domeP < 1;
+        if (dome.visible) {
+          dome.scale.setScalar(0.4 + easeOutExpo(domeP) * 7.4);
+          setUniform(domeMat, 'uOpacity', (1 - easeOutCubic(domeP)) * 0.9);
+          setUniform(domeMat, 'uDissolve', easeOutCubic(domeP) * 1.2);
+        }
+        const shockP = segment(time, PULL_END, PULL_END + 1.05);
         shock.visible = time >= PULL_END && shockP < 1;
+        shock2.visible = time >= PULL_END + 0.05 && segment(time, PULL_END + 0.05, PULL_END + 1.15) < 1;
+        setUniform(shockMat, 'uOpacity', shock.visible ? (1 - shockP) * 1.15 : 0);
+        setUniform(shockMat, 'uDissolve', easeOutCubic(shockP) * 0.95);
         if (shock.visible) {
-          shock.scale.setScalar(0.5 + easeOutCubic(shockP) * 11.0);
-          shock.rotation.z = time * 0.3;
-          setUniform(shockMat, 'uOpacity', (1 - shockP) * 1.15);
-          setUniform(shockMat, 'uDissolve', easeOutCubic(shockP) * 0.9);
+          shock.scale.setScalar(0.4 + easeOutCubic(shockP) * 13.5);
+          shock.rotation.z = time * 0.22;
+        }
+        if (shock2.visible) {
+          const p2 = segment(time, PULL_END + 0.05, PULL_END + 1.15);
+          shock2.scale.setScalar(0.5 + easeOutCubic(p2) * 11.6);
+          shock2.rotation.z = -time * 0.26;
         }
 
-        rubble.forEach((chunk, i) => {
-          const data = rubbleData[i];
-          const q = segment(time, 0.55 + data.delay, PULL_END);
-          const show = time >= 0.55 + data.delay && q < 1;
+        pullRubble.forEach((chunk, i) => {
+          const data = pullData[i];
+          const q = segment(time, data.start, PULL_END - 0.02);
+          const show = time >= data.start && q < 1 && time < PULL_END;
           chunk.visible = show;
           if (!show) return;
           const inward = easeInCubic(q);
-          const radius = lerp(data.radius, 0.25, inward);
-          const angle = data.angle + q * q * 7.5;
-          const y = CENTER_Y + Math.sin(q * Math.PI) * data.lift - inward * 0.4;
+          const radius = lerp(data.radius, 0.42, inward);
+          const angle = data.angle + q * q * 8.5;
+          const y = lerp(data.startY, CENTER_Y, inward) + Math.sin(q * Math.PI) * data.lift * 0.55;
           chunk.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
-          chunk.rotation.set(time * 4 + i, time * 3.1, time * 2.4);
-          chunk.scale.setScalar(Math.max(0.001, (1 - inward) * 1.25 + 0.1));
+          chunk.rotation.set(time * 4 + i, time * 3.1, time * 2.6 + data.spin);
+          chunk.scale.setScalar(Math.max(0.01, data.size * (1 - easeInCubic(segment(q, 0.72, 1)))));
         });
-        setUniform(rubbleMat, 'uDissolve', easeOutCubic(segment(time, PULL_END - 0.25, PULL_END)) * 1.2);
+        setUniform(rubbleMat, 'uDissolve', easeOutCubic(segment(time, PULL_END - 0.12, PULL_END + 0.12)) * 1.2);
 
-        const count = motes.seeds.length;
+        burstDebris.forEach((chunk, i) => {
+          const data = debrisData[i];
+          const launch = segment(time, PULL_END + data.delay, PULL_END + data.delay + 1.9);
+          const show = time >= PULL_END + data.delay && launch < 1;
+          chunk.visible = show;
+          if (!show) return;
+          const dist = easeOutCubic(launch) * data.speed;
+          const height = 0.2 + Math.sin(launch * Math.PI) * data.lift;
+          chunk.position.set(Math.cos(data.angle) * dist, Math.max(0.2, height), Math.sin(data.angle) * dist);
+          chunk.rotation.set(time * 3.6 + i, time * 2.8, time * 3.0);
+          chunk.scale.setScalar(Math.max(0.01, data.size * (1 - easeInCubic(segment(launch, 0.78, 1)))));
+        });
+        setUniform(debrisMat, 'uDissolve', easeOutCubic(segment(time, DURATION - 0.95, DURATION)) * 1.25);
+
+        const count = embers.seeds.length;
         for (let i = 0; i < count; i++) {
-          const seed = motes.seeds[i];
+          const seed = embers.seeds[i];
           const u = i / count;
           if (time < PULL_END) {
-            const phase = (u + time * (0.35 + u * 0.3)) % 1;
+            const phase = (u + time * (0.16 + u * 0.16)) % 1;
             const inward = easeInCubic(phase);
-            const radius = lerp(5.8, 0.35, inward);
-            const angle = seed + time * (2.0 + u * 2.2) + phase * 4.5;
-            const y = CENTER_Y + Math.sin(seed * 2 + time * 2.0) * (0.5 + (1 - inward) * 1.6);
-            motes.positions[i * 3] = Math.cos(angle) * radius;
-            motes.positions[i * 3 + 1] = y + Math.cos(angle * 2) * 0.3;
-            motes.positions[i * 3 + 2] = Math.sin(angle) * radius;
+            const angle = seed + time * (1.4 + u * 2.2) + phase * 4.5;
+            const radius = lerp(6.6, 0.32, inward) * (0.5 + windup * 0.5);
+            const swirlY = Math.sin(seed * 1.7 + time * 1.6) * (2.2 * (1 - inward) + 0.25);
+            embers.positions[i * 3] = Math.cos(angle) * radius;
+            embers.positions[i * 3 + 1] = CENTER_Y + swirlY + (u - 0.5) * pull * 1.4;
+            embers.positions[i * 3 + 2] = Math.sin(angle) * radius;
           } else {
             const burst = easeOutCubic(after);
-            const dist = burst * (2.0 + u * 5.5);
-            const angle = seed + after * 1.4;
-            motes.positions[i * 3] = Math.cos(angle) * dist;
-            motes.positions[i * 3 + 1] = CENTER_Y + Math.sin(angle * 2) * dist * 0.55 + after * 0.4;
-            motes.positions[i * 3 + 2] = Math.sin(angle) * dist;
+            const angle = seed + after * 1.3;
+            const dist = burst * (2.4 + u * 7.2);
+            const arc = Math.sin(Math.min(1, after * 1.55) * Math.PI);
+            embers.positions[i * 3] = Math.cos(angle) * dist;
+            embers.positions[i * 3 + 1] = CENTER_Y + Math.sin(angle * 2) * dist * 0.4 + arc * (0.5 + u * 2.0) + after * 0.3;
+            embers.positions[i * 3 + 2] = Math.sin(angle) * dist;
           }
         }
-        motes.commit();
-        setUniform(motes.material, 'uTime', time);
-        setUniform(motes.material, 'uOpacity', time < PULL_END ? (0.35 + windup * 0.65) : 1 - segment(after, 0.5, 1));
+        embers.commit();
+        setUniform(embers.material, 'uTime', time);
+        setUniform(embers.material, 'uOpacity', time < PULL_END ? 0.35 + windup * 0.65 : 1 - easeOutCubic(segment(after, 0.58, 1)));
 
-        light.intensity = time < PULL_END
-          ? (6 + pull * 26) * (0.85 + 0.15 * Math.sin(time * 12))
-          : 65 * Math.pow(1 - segment(time, PULL_END, PULL_END + 1.2), 2);
-        light.position.set(0, CENTER_Y, 0);
+        for (let i = 0; i < haze.seeds.length; i++) {
+          const seed = haze.seeds[i];
+          const u = i / haze.seeds.length;
+          const angle = seed + after * 0.7;
+          const radius = 0.8 + u * 2.8 + after * 2.2;
+          haze.positions[i * 3] = Math.cos(angle) * radius;
+          haze.positions[i * 3 + 1] = 0.4 + after * (2.6 + u * 2.6);
+          haze.positions[i * 3 + 2] = Math.sin(angle) * radius;
+        }
+        haze.commit();
+        setUniform(haze.material, 'uTime', time);
+        setUniform(haze.material, 'uOpacity', easeOutCubic(segment(after, 0, 0.22)) * (1 - easeOutCubic(segment(after, 0.45, 0.98))) * 0.5);
+
+        coreLight.intensity = time < PULL_END
+          ? lerp(4, 42, easeOutCubic(Math.max(windup * 0.6, pull))) * (0.84 + 0.16 * Math.sin(time * 11))
+          : 82 * Math.pow(1 - segment(time, PULL_END, PULL_END + 1.2), 2);
+        groundLight.intensity = time < PULL_END
+          ? (10 + pull * 22) * (0.85 + 0.15 * Math.sin(time * 9))
+          : 52 * easeOutCubic(segment(time, PULL_END, PULL_END + 0.28)) * (1 - easeInCubic(segment(time, DURATION - 1.0, DURATION))) * (0.85 + 0.15 * Math.sin(time * 12));
       },
       dispose(): void {
         group.removeFromParent();
