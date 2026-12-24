@@ -227,6 +227,28 @@ Revision 2, milestone 3 (five remaining spells, one at a time): Stormstep.
   and fading decals/lights.
 - Verified in headless Chrome by dispatching key 3: lab switches to Stormstep with no
   console/shader errors; typecheck, 18 tests and build pass.
+
+Revision 2, milestone 3 (five remaining spells, one at a time): Titan Hand.
+
+- Rebuilt Titan Hand (`src/fx/lab/titanHand.ts`, `titanHandBuild.ts`,
+  `titanHandModel.ts`, `titanHandMaterials.ts`, `titanHandShared.ts`); other two lab
+  effects remain untouched. Timeline at effect-time 4.4 s: rise/wind-up 0-0.85 s, grab
+  0.85-1.3 s, lift 1.3-1.85 s, slam 1.85-2.3 s, impact at 2.3 s, aftermath 2.3-4.4 s.
+- Model: chunky low-poly stone hand (palm, side boulders, back rock, wrist, four 3-segment
+  fingers with knuckles, two-segment thumb) using a custom stone shader with lit grain,
+  scrolling glowing amber cracks/veins, fresnel rim and dissolve burn. Two glowing rune
+  rings around wrist/knuckles and two helix ribbon trails wrap the hand.
+- Wind-up/grab/lift: rune disc shader and origin crack decal grow on the floor; the hand
+  bursts up with out-back easing while fingers open, then curl around a hovering violet
+  enemy orb; rumble, dust/ember swirl, hand and orb lift together with amber light pulsing.
+- Slam/impact: hand and orb swing forward and down; `ctx.impact` at the slam point fires
+  shockwave distortion, chromatic pulse and heavy shake. Amber flash, violet target shatter
+  flash, energy dome, twin shockwave rings, slam crack decal, 24 lit stone debris chunks,
+  12 violet target shards, 150 embers and 55 haze particles; fingers splay slightly.
+- Aftermath: hand sinks and dissolves via shader, rune rings/ribbons dissolve, rune disc and
+  crack decals fade, debris/shards shrink/dissolve, dust rises/fades, hand/ground lights
+  decay. Verified in headless Chrome by dispatching key 4: no console/shader errors;
+  typecheck, 18 tests and build pass.
 - Fix: ShockWaveEffect transforms UVs and cannot share an EffectPass with convolution effects
   (Bloom/ChromaticAberration). It now runs in its own EffectPass, with tone mapping in a
   final EffectPass; previously the EffectPass constructor threw before the lab UI was shown.
