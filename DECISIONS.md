@@ -207,6 +207,26 @@ Revision 2, milestone 3 (five remaining spells, one at a time): Singularity.
   implode, and all geometry/materials dispose at the end.
 - Verified in headless Chrome by dispatching key 2: lab switches to Singularity with no
   console/shader errors; typecheck, tests and build pass.
+
+Revision 2, milestone 3 (five remaining spells, one at a time): Stormstep.
+
+- Rebuilt Stormstep (`src/fx/lab/stormstep.ts`, `stormstepBuild.ts`,
+  `stormstepMaterials.ts`, `stormstepArcs.ts`, `stormstepShared.ts`); other three lab
+  effects remain untouched. Timeline at effect-time 3.4 s: wind-up 0-0.55 s, release/strikes
+  0.55-1.45 s, final discharge at 1.45 s, aftermath 1.45-3.4 s.
+- Wind-up: charge orb with arc-dome shader shell, spinning ring, 6 animated LineSegments
+  arcs, ground charge decal, converging GPU motes, rising light and camera rumble.
+- Release: four jagged TubeGeometry ribbons with custom lightning-ribbon shader (scrolling
+  noise, white-hot core, fresnel glow, uv reveal and dissolve) chase a bright runner orb
+  along a CatmullRom zigzag path through five strike points; each strike triggers its own
+  flash, ground ring, scorch decal, branch ribbon and scaled `ctx.impact` (shockwave,
+  chromatic pulse, shake), with the final strike at full strength.
+- Final discharge/aftermath: arc-dome burst, lightning pillar, twin shockwave rings,
+  expanding crack decal, 18 lit debris chunks on eased arcs, 10 animated ground arcs, 160
+  embers + 45 haze particles, pulsing main/ground lights, dissolving ribbons/branches/debris
+  and fading decals/lights.
+- Verified in headless Chrome by dispatching key 3: lab switches to Stormstep with no
+  console/shader errors; typecheck, 18 tests and build pass.
 - Fix: ShockWaveEffect transforms UVs and cannot share an EffectPass with convolution effects
   (Bloom/ChromaticAberration). It now runs in its own EffectPass, with tone mapping in a
   final EffectPass; previously the EffectPass constructor threw before the lab UI was shown.

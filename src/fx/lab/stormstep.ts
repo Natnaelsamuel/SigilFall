@@ -1,19 +1,9 @@
-import * as THREE from 'three';
-import { easeOutBack, easeOutCubic, easeOutExpo, lerp, segment } from '../easing';
-import { createDecalMaterial } from '../decalMaterials';
-import { createEnergyMaterial } from '../surfaceMaterials';
-import { addLight, disposeGroup, makeParticles, makeRibbon, setUniform } from './labCommon';
+import { easeInCubic, easeOutBack, easeOutCubic, easeOutExpo, lerp, segment } from '../easing';
+import { disposeGroup, setUniform } from './labCommon';
+import { writeArcs } from './stormstepArcs';
+import { buildStormstepStage } from './stormstepBuild';
+import { DURATION, RELEASE_END, STRIKE_FRACTIONS, WINDUP_END, hitTimeFor } from './stormstepShared';
 import type { LabEffectDefinition, LabEffectHandle } from './labTypes';
-
-const DURATION = 2.9;
-const RELEASE_START = 0.45;
-const RELEASE_END = 1.05;
-const HIT_FRACTIONS = [0.24, 0.5, 0.74, 1.0];
-
-function hitTimeFor(fraction: number): number {
-  const q = 1 - Math.pow(1 - fraction, 1 / 3);
-  return lerp(RELEASE_START, RELEASE_END, q);
-}
 
 export const stormstep: LabEffectDefinition = {
   id: 3,
@@ -23,203 +13,220 @@ export const stormstep: LabEffectDefinition = {
   accent: '#7df9ff',
   duration: DURATION,
   create(ctx): LabEffectHandle {
-    const group = new THREE.Group();
-    const blueA = 0x32c8ff;
-    const blueB = 0xf2fdff;
-
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-6.4, 1.5, 2.7),
-      new THREE.Vector3(-3.4, 1.25, 1.2),
-      new THREE.Vector3(-0.9, 1.65, -0.9),
-      new THREE.Vector3(1.8, 1.35, 0.8),
-      new THREE.Vector3(4.2, 1.7, -1.1),
-      new THREE.Vector3(6.3, 1.45, -2.1),
-    ]);
-
-    const currentMat = createEnergyMaterial({ colorA: 0x4fd8ff, colorB: blueB, intensity: 3.2, noiseScale: 3.4, scroll: 1.6, edge: 1.3 });
-    const arcMat = createEnergyMaterial({ colorA: blueA, colorB: blueB, intensity: 2.6, opacity: 0.85, noiseScale: 3.0, scroll: 1.8, edge: 1.0 });
-    const chargeMat = createEnergyMaterial({ colorA: blueA, colorB: blueB, intensity: 3.0, noiseScale: 2.6, scroll: 0.8 });
-    const orbMat = createEnergyMaterial({ colorA: 0x9ff0ff, colorB: 0xffffff, intensity: 4.5, noiseScale: 4.0, scroll: 1.4 });
-
-    const charge = new THREE.Group();
-    const chargeCore = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 2), chargeMat);
-    const chargeRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.06, 6, 40), chargeMat);
-    chargeRing.rotation.x = Math.PI / 2;
-    charge.add(chargeCore, chargeRing);
-    charge.position.copy(curve.getPointAt(0));
-    group.add(charge);
-
-    const ribbons: THREE.Mesh[] = [];
-    for (let k = 0; k < 3; k++) {
-      const points: THREE.Vector3[] = [];
-      const offset = k * 1.7;
-      for (let i = 0; i < 30; i++) {
-        const t = i / 29;
-        const base = curve.getPointAt(t);
-        const amp = 0.22 + 0.3 * (k === 0 ? 1 : 0.7);
-        points.push(
-          new THREE.Vector3(
-            base.x + Math.sin(t * 26 + offset + timeSeed(i)) * amp * 0.4,
-            base.y + Math.sin(t * 19 + offset * 2.1 + i * 0.7) * amp,
-            base.z + Math.cos(t * 23 + offset * 1.4 + i * 0.5) * amp,
-          ),
-        );
-      }
-      const ribbon = makeRibbon(points, k === 0 ? 0.13 : 0.055, k === 0 ? currentMat : arcMat, 110, 5);
-      ribbon.visible = false;
-      ribbons.push(ribbon);
-      group.add(ribbon);
-    }
-
-    const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), orbMat);
-    orb.visible = false;
-    group.add(orb);
-
-    const hitTimes = HIT_FRACTIONS.map(hitTimeFor);
-    const hitPositions = HIT_FRACTIONS.map((f) => curve.getPointAt(f));
-    const flashes: THREE.Mesh[] = [];
-    const flashMats: THREE.ShaderMaterial[] = [];
-    const rings: THREE.Mesh[] = [];
-    const ringMats: THREE.ShaderMaterial[] = [];
-    const decals: THREE.Mesh[] = [];
-    const decalMats: THREE.ShaderMaterial[] = [];
-
-    hitPositions.forEach((pos, i) => {
-      const flashMat = createEnergyMaterial({ colorA: 0x7df9ff, colorB: 0xffffff, intensity: 4.4, noiseScale: 3.2, scroll: 0.7 });
-      const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 1), flashMat);
-      flash.position.copy(pos);
-      flash.visible = false;
-      flashes.push(flash);
-      flashMats.push(flashMat);
-      group.add(flash);
-
-      const ringMat = createEnergyMaterial({ colorA: blueA, colorB: blueB, intensity: 2.8, noiseScale: 3.0, scroll: 0.6 });
-      const ringMesh = new THREE.Mesh(new THREE.RingGeometry(0.72, 1, 56), ringMat);
-      ringMesh.rotation.x = -Math.PI / 2;
-      ringMesh.position.set(pos.x, 0.08, pos.z);
-      ringMesh.visible = false;
-      rings.push(ringMesh);
-      ringMats.push(ringMat);
-      group.add(ringMesh);
-
-      const decalMat = createDecalMaterial({ colorA: blueA, colorB: blueB, intensity: 2.3, opacity: 0 });
-      const decal = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), decalMat);
-      decal.rotation.x = -Math.PI / 2;
-      decal.rotation.z = i * 1.7 + 0.4;
-      decal.position.set(pos.x, 0.04, pos.z);
-      decals.push(decal);
-      decalMats.push(decalMat);
-      group.add(decal);
-    });
-
-    const motes = makeParticles(ctx, 96, blueA, blueB, 0.35, 0.95, 3.0);
-    group.add(motes.points);
-    const light = addLight(group, 0x66e4ff, 0, 22);
-
-    const materials = [currentMat, arcMat, chargeMat, orbMat, ...flashMats, ...ringMats, ...decalMats];
+    const {
+      group, materials, ribbonMat, branchMat, orbShellMat, chargeRingMat,
+      domeMat, shockMat, pillarMat, chargeDecalMat, crackMat, debrisMat, curve,
+      startPoint, hitPositions, finalPos, charge, chargeRing, runner, ribbons,
+      branches, flashes, rings, decals, flashMats, ringMats, decalMats,
+      chargeDecal, cracks, dome, pillar, shock, shock2, debris, debrisData,
+      chargeArcs, groundArcs, embers, haze, mainLight, groundLight,
+    } = buildStormstepStage(ctx);
+    const hitTimes = STRIKE_FRACTIONS.map(hitTimeFor);
     let prevTime = 0;
 
     return {
       group,
-      update(time: number, _dt: number): void {
-        for (const m of materials) setUniform(m, 'uTime', time);
-        const chargeP = segment(time, 0, RELEASE_START);
-        const releaseP = segment(time, RELEASE_START, RELEASE_END);
+      update(time: number): void {
+        for (const material of materials) setUniform(material, 'uTime', time);
+        const windup = segment(time, 0, WINDUP_END);
+        const releaseP = segment(time, WINDUP_END, RELEASE_END);
         const after = segment(time, RELEASE_END, DURATION);
-
-        charge.visible = time < RELEASE_START + 0.08;
-        if (charge.visible) {
-          const grow = easeOutBack(chargeP);
-          charge.scale.setScalar(0.2 + grow * 0.85);
-          charge.rotation.set(time * 2, time * 3, time * 1.4);
-        }
-        chargeRing.rotation.z = time * 5;
-
-        const showRibbons = time >= RELEASE_START;
         const progress = easeOutCubic(releaseP);
-        const dissolve = easeOutCubic(segment(time, RELEASE_END + 0.05, RELEASE_END + 0.6)) * 1.25;
-        ribbons.forEach((ribbon, k) => {
-          ribbon.visible = showRibbons && time < RELEASE_END + 0.85;
-          if (!ribbon.visible) return;
-          const mat = k === 0 ? currentMat : arcMat;
-          setUniform(mat, 'uReveal', lerp(0.02, 1.06, progress));
-          setUniform(mat, 'uDissolve', dissolve);
-          setUniform(mat, 'uOpacity', (k === 0 ? 1 : 0.85) * (1 - segment(time, RELEASE_END + 0.1, RELEASE_END + 0.8)));
-        });
-
-        orb.visible = time >= RELEASE_START - 0.02 && time < RELEASE_END + 0.08;
-        if (orb.visible) {
-          const pos = curve.getPointAt(Math.max(0.001, Math.min(0.999, progress)));
-          orb.position.copy(pos);
-          const pulse = 1 + Math.sin(time * 44) * 0.18;
-          orb.scale.setScalar((0.7 + progress * 0.7) * pulse);
-          orb.rotation.set(time * 8, time * 6, time * 5);
-          light.position.copy(pos);
-          light.intensity = lerp(28, 46, Math.sin(releaseP * Math.PI));
-        } else if (time < RELEASE_START) {
-          light.position.copy(curve.getPointAt(0));
-          light.intensity = 10 + chargeP * 24;
-        } else {
-          light.position.copy(hitPositions[hitPositions.length - 1]);
-          light.intensity = 50 * Math.pow(1 - segment(time, RELEASE_END, RELEASE_END + 0.7), 2);
-        }
 
         hitTimes.forEach((hitTime, i) => {
-          if (prevTime < hitTime && time >= hitTime) ctx.impact(i === hitTimes.length - 1 ? 0.8 : 0.45);
-          const hp = segment(time, hitTime, hitTime + 0.42);
+          if (prevTime < hitTime && time >= hitTime) {
+            const pos = hitPositions[i];
+            ctx.impact(i === hitTimes.length - 1 ? 1.05 : 0.42, pos.x, pos.y, pos.z);
+          }
+        });
+        if (time < RELEASE_END) ctx.rumble(0.04 + windup * 0.1 + releaseP * 0.12);
+
+        const chargeGrow = Math.min(1.06, easeOutBack(segment(time, 0.05, WINDUP_END + 0.02)));
+        charge.visible = time > 0.03 && time < WINDUP_END + 0.07;
+        charge.scale.setScalar(Math.max(0.01, chargeGrow));
+        charge.rotation.set(time * 3, time * 4, time * 2.5);
+        chargeRing.rotation.z = time * 5;
+        setUniform(chargeRingMat, 'uOpacity', 0.8 * windup * (1 - segment(time, WINDUP_END - 0.05, WINDUP_END + 0.05)));
+        setUniform(orbShellMat, 'uOpacity', (0.35 + windup * 0.65) * (1 - segment(time, WINDUP_END - 0.05, WINDUP_END + 0.06)));
+        setUniform(orbShellMat, 'uDissolve', easeOutCubic(segment(time, WINDUP_END, WINDUP_END + 0.12)) * 1.15);
+
+        runner.visible = time >= WINDUP_END - 0.02 && time < RELEASE_END + 0.04;
+        if (runner.visible) {
+          const pos = curve.getPointAt(Math.max(0.001, Math.min(0.999, progress)));
+          runner.position.copy(pos);
+          runner.scale.setScalar((0.75 + progress * 0.5) * (1 + Math.sin(time * 46) * 0.16));
+          runner.rotation.set(time * 8, time * 6, time * 5);
+          mainLight.position.copy(pos);
+          mainLight.intensity = lerp(24, 54, Math.sin(releaseP * Math.PI));
+        } else if (time < WINDUP_END) {
+          mainLight.position.copy(startPoint);
+          mainLight.intensity = 8 + chargeGrow * 26;
+        } else {
+          mainLight.position.copy(finalPos);
+          mainLight.intensity = 85 * Math.pow(1 - segment(time, RELEASE_END, RELEASE_END + 1.1), 2);
+        }
+
+        ribbons.forEach((ribbon) => {
+          ribbon.visible = time >= WINDUP_END && time < RELEASE_END + 1.0;
+        });
+        setUniform(ribbonMat, 'uReveal', lerp(0.02, 1.08, progress));
+        setUniform(ribbonMat, 'uDissolve', easeOutCubic(segment(time, RELEASE_END + 0.05, RELEASE_END + 0.85)) * 1.25);
+        setUniform(ribbonMat, 'uOpacity', 1 - easeOutCubic(segment(time, RELEASE_END + 0.1, RELEASE_END + 0.9)));
+
+        branches.forEach((branch, i) => {
+          const hp = segment(time, hitTimes[i], hitTimes[i] + 0.45);
+          const active = time >= hitTimes[i] && hp < 1;
+          branch.visible = active;
+          if (!active) return;
+          branch.scale.setScalar(0.35 + easeOutExpo(hp) * 1.35);
+          branch.rotation.y = Math.sin(time * 30 + i) * 0.12;
+        });
+        setUniform(branchMat, 'uOpacity', 0.85 * (0.75 + 0.25 * Math.sin(time * 42)));
+
+        const afterFade = 1 - easeOutCubic(segment(time, DURATION - 0.9, DURATION));
+        hitTimes.forEach((hitTime, i) => {
+          const hp = segment(time, hitTime, hitTime + 0.45);
           const active = time >= hitTime && hp < 1;
           flashes[i].visible = active;
           rings[i].visible = active;
           if (active) {
             const pop = easeOutExpo(hp);
-            flashes[i].scale.setScalar(0.2 + pop * 2.4);
+            flashes[i].scale.setScalar(0.25 + pop * 2.6);
             flashes[i].rotation.set(time * 7 + i, time * 5, time * 6);
             setUniform(flashMats[i], 'uOpacity', (1 - hp) * 1.2);
             setUniform(flashMats[i], 'uDissolve', easeOutCubic(hp) * 1.1);
-            rings[i].scale.setScalar(0.3 + easeOutCubic(hp) * 2.8);
+            rings[i].scale.setScalar(0.3 + easeOutCubic(hp) * 2.9);
             setUniform(ringMats[i], 'uOpacity', (1 - hp) * 1.05);
             setUniform(ringMats[i], 'uDissolve', easeOutCubic(hp) * 0.9);
+          }
+          decals[i].visible = time >= hitTime;
+          if (decals[i].visible) {
             const dGrow = easeOutBack(segment(time, hitTime, hitTime + 0.35));
-            decals[i].scale.setScalar(Math.max(0.01, dGrow * 2.0));
-            const fade = 1 - easeOutCubic(segment(time, DURATION - 0.8, DURATION));
-            setUniform(decalMats[i], 'uOpacity', easeOutCubic(hp) * 0.8 * fade);
-          } else if (time > hitTime) {
-            const fade = 1 - easeOutCubic(segment(time, DURATION - 0.8, DURATION));
-            setUniform(decalMats[i], 'uOpacity', 0.7 * fade);
+            decals[i].scale.setScalar(Math.max(0.01, dGrow * 2.2));
+            setUniform(decalMats[i], 'uOpacity', easeOutCubic(hp) * 0.8 * afterFade);
           }
         });
 
-        const count = motes.seeds.length;
+        const chargeDecalGrow = easeOutCubic(segment(time, 0.05, 0.5));
+        chargeDecal.visible = time < WINDUP_END + 0.4;
+        if (chargeDecal.visible) {
+          chargeDecal.scale.setScalar(Math.max(0.01, chargeDecalGrow * 2.6));
+          setUniform(chargeDecalMat, 'uOpacity', chargeDecalGrow * 0.65 * (1 - segment(time, WINDUP_END, WINDUP_END + 0.35)));
+        }
+
+        cracks.visible = time >= RELEASE_END;
+        if (cracks.visible) {
+          cracks.scale.setScalar(Math.max(0.01, easeOutCubic(segment(time, RELEASE_END, RELEASE_END + 1.3)) * 10.5));
+          cracks.rotation.z = time * 0.12;
+          setUniform(crackMat, 'uOpacity', easeOutCubic(segment(time, RELEASE_END + 0.05, RELEASE_END + 0.4)) * afterFade * 0.9);
+        }
+        const domeP = segment(time, RELEASE_END, RELEASE_END + 0.9);
+        dome.visible = time >= RELEASE_END && domeP < 1;
+        if (dome.visible) {
+          dome.scale.setScalar(0.4 + easeOutExpo(domeP) * 7.6);
+          setUniform(domeMat, 'uOpacity', (1 - easeOutCubic(domeP)) * 0.9);
+          setUniform(domeMat, 'uDissolve', easeOutCubic(domeP) * 1.2);
+        }
+        const pillarP = segment(time, RELEASE_END, RELEASE_END + 1.0);
+        pillar.visible = time >= RELEASE_END && pillarP < 1;
+        if (pillar.visible) {
+          const height = Math.max(0.01, easeOutExpo(Math.min(1, pillarP * 1.7)) * (1 - easeInCubic(segment(pillarP, 0.5, 1)) * 0.6));
+          pillar.scale.set(1 + pillarP * 0.4, height, 1 + pillarP * 0.4);
+          pillar.position.y = 2.6 * height;
+          pillar.rotation.y = time * 1.2;
+          setUniform(pillarMat, 'uOpacity', 0.8 * (1 - easeOutCubic(segment(pillarP, 0.4, 1))));
+          setUniform(pillarMat, 'uDissolve', easeOutCubic(segment(pillarP, 0.3, 1)) * 1.25);
+        }
+        const shockP = segment(time, RELEASE_END, RELEASE_END + 1.0);
+        shock.visible = time >= RELEASE_END && shockP < 1;
+        shock2.visible = time >= RELEASE_END + 0.04 && segment(time, RELEASE_END + 0.04, RELEASE_END + 1.1) < 1;
+        setUniform(shockMat, 'uOpacity', shock.visible ? (1 - shockP) * 1.15 : 0);
+        setUniform(shockMat, 'uDissolve', easeOutCubic(shockP) * 0.95);
+        if (shock.visible) {
+          shock.scale.setScalar(0.4 + easeOutCubic(shockP) * 13.0);
+          shock.rotation.z = time * 0.22;
+        }
+        if (shock2.visible) {
+          const p2 = segment(time, RELEASE_END + 0.04, RELEASE_END + 1.1);
+          shock2.scale.setScalar(0.5 + easeOutCubic(p2) * 11.2);
+          shock2.rotation.z = -time * 0.26;
+        }
+
+        debris.forEach((chunk, i) => {
+          const data = debrisData[i];
+          const launch = segment(time, RELEASE_END + data.delay, RELEASE_END + data.delay + 1.75);
+          const show = time >= RELEASE_END + data.delay && launch < 1;
+          chunk.visible = show;
+          if (!show) return;
+          const dist = easeOutCubic(launch) * data.speed;
+          const height = 0.2 + Math.sin(launch * Math.PI) * data.lift;
+          chunk.position.set(finalPos.x + Math.cos(data.angle) * dist, Math.max(0.2, height), finalPos.z + Math.sin(data.angle) * dist);
+          chunk.rotation.set(time * 4 + i, time * 2.8, time * 3.2);
+          chunk.scale.setScalar(Math.max(0.01, data.size * (1 - easeInCubic(segment(launch, 0.78, 1)))));
+        });
+        setUniform(debrisMat, 'uDissolve', easeOutCubic(segment(time, DURATION - 0.95, DURATION)) * 1.25);
+
+        chargeArcs.lines.visible = time > 0.05 && time < WINDUP_END + 0.15;
+        if (chargeArcs.lines.visible) {
+          writeArcs(chargeArcs.data, 6, 4, time, 0.3, 1.75, 0.8, 0.4);
+          chargeArcs.lines.geometry.getAttribute('position').needsUpdate = true;
+          chargeArcs.material.opacity = (0.45 + windup * 0.5) * (1 - segment(time, WINDUP_END, WINDUP_END + 0.15));
+        }
+        groundArcs.lines.visible = time >= RELEASE_END && time < DURATION - 0.35;
+        if (groundArcs.lines.visible) {
+          writeArcs(groundArcs.data, 10, 4, time, 0.6, 4.4, 0.3, 2.1);
+          groundArcs.lines.geometry.getAttribute('position').needsUpdate = true;
+          groundArcs.material.opacity = (1 - segment(time, DURATION - 1.1, DURATION - 0.35)) * (0.65 + 0.25 * Math.sin(time * 38));
+        }
+
+        const count = embers.seeds.length;
         for (let i = 0; i < count; i++) {
-          const seed = motes.seeds[i];
+          const seed = embers.seeds[i];
           const u = i / count;
-          if (time < RELEASE_START) {
-            const gather = 1 - easeOutCubic(chargeP);
-            const angle = seed + time * 4;
-            const radius = 0.4 + gather * (1.2 + u * 2.2);
-            const start = curve.getPointAt(0);
-            motes.positions[i * 3] = start.x + Math.cos(angle) * radius;
-            motes.positions[i * 3 + 1] = start.y + Math.sin(angle * 1.3) * radius * 0.6;
-            motes.positions[i * 3 + 2] = start.z + Math.sin(angle) * radius;
-          } else if (time < RELEASE_END + 0.35) {
-            const t = Math.max(0.001, progress - u * 0.2);
-            const pos = curve.getPointAt(Math.min(0.999, Math.max(0, t)));
-            motes.positions[i * 3] = pos.x + Math.sin(seed + time * 22) * 0.35;
-            motes.positions[i * 3 + 1] = pos.y + Math.cos(seed * 2 + time * 19) * 0.35;
-            motes.positions[i * 3 + 2] = pos.z + Math.sin(seed * 1.4 + time * 17) * 0.35;
+          if (time < WINDUP_END) {
+            const phase = (u + time * (0.35 + u * 0.3)) % 1;
+            const inward = easeInCubic(phase);
+            const angle = seed + time * 3.5;
+            const radius = lerp(2.8, 0.25, inward) * (0.4 + windup * 0.6);
+            embers.positions[i * 3] = startPoint.x + Math.cos(angle) * radius;
+            embers.positions[i * 3 + 1] = startPoint.y + Math.sin(seed * 2 + time * 2) * 0.5 * (1 - inward) + (u - 0.5) * 0.8 * (1 - inward);
+            embers.positions[i * 3 + 2] = startPoint.z + Math.sin(angle) * radius;
+          } else if (time < RELEASE_END) {
+            const t = Math.max(0.001, Math.min(0.999, progress - u * 0.18));
+            const pos = curve.getPointAt(t);
+            embers.positions[i * 3] = pos.x + Math.sin(seed + time * 22) * 0.35;
+            embers.positions[i * 3 + 1] = pos.y + Math.cos(seed * 2 + time * 19) * 0.35;
+            embers.positions[i * 3 + 2] = pos.z + Math.sin(seed * 1.4 + time * 17) * 0.35;
           } else {
-            const hit = hitPositions[i % hitPositions.length];
             const burst = easeOutCubic(after);
-            const dist = burst * (1.2 + u * 3.2);
-            const angle = seed + after * 0.6;
-            motes.positions[i * 3] = hit.x + Math.cos(angle) * dist;
-            motes.positions[i * 3 + 1] = 0.3 + Math.abs(Math.sin(angle * 2)) * dist * 0.5 + Math.sin(after * Math.PI) * 0.8;
-            motes.positions[i * 3 + 2] = hit.z + Math.sin(angle) * dist;
+            const angle = seed + after * 1.2;
+            const dist = burst * (2.0 + u * 6.0);
+            const arc = Math.sin(Math.min(1, after * 1.6) * Math.PI);
+            embers.positions[i * 3] = finalPos.x + Math.cos(angle) * dist;
+            embers.positions[i * 3 + 1] = finalPos.y + arc * (0.6 + u * 2.2) + after * 0.3;
+            embers.positions[i * 3 + 2] = finalPos.z + Math.sin(angle) * dist;
           }
         }
-        motes.commit();
-        setUniform(motes.material, 'uTime', time);
-        setUniform(motes.material, 'uOpacity', Math.min(1, chargeP * 2.4) * (1 - easeOutCubic(segment(time, DURATION - 0.9, DURATION))));
+        embers.commit();
+        setUniform(embers.material, 'uTime', time);
+        setUniform(embers.material, 'uOpacity', time < WINDUP_END ? 0.2 + windup * 0.7 : time < RELEASE_END ? 0.95 : 1 - easeOutCubic(segment(after, 0.55, 1)));
+
+        for (let i = 0; i < haze.seeds.length; i++) {
+          const seed = haze.seeds[i];
+          const u = i / haze.seeds.length;
+          const angle = seed + after * 0.8;
+          const radius = 0.8 + u * 2.4 + after * 2.0;
+          haze.positions[i * 3] = finalPos.x + Math.cos(angle) * radius;
+          haze.positions[i * 3 + 1] = 0.4 + after * (2.4 + u * 2.4);
+          haze.positions[i * 3 + 2] = finalPos.z + Math.sin(angle) * radius;
+        }
+        haze.commit();
+        setUniform(haze.material, 'uTime', time);
+        setUniform(haze.material, 'uOpacity', easeOutCubic(segment(after, 0, 0.22)) * (1 - easeOutCubic(segment(after, 0.45, 0.98))) * 0.5);
+
+        groundLight.intensity = time < RELEASE_END
+          ? 0
+          : 54 * easeOutCubic(segment(time, RELEASE_END, RELEASE_END + 0.28)) * (1 - easeInCubic(segment(time, DURATION - 1.0, DURATION))) * (0.85 + 0.15 * Math.sin(time * 12));
         prevTime = time;
       },
       dispose(): void {
@@ -229,7 +236,3 @@ export const stormstep: LabEffectDefinition = {
     };
   },
 };
-
-function timeSeed(i: number): number {
-  return Math.sin(i * 12.9898) * 3.0;
-}
