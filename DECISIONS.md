@@ -249,6 +249,26 @@ Revision 2, milestone 3 (five remaining spells, one at a time): Titan Hand.
   crack decals fade, debris/shards shrink/dissolve, dust rises/fades, hand/ground lights
   decay. Verified in headless Chrome by dispatching key 4: no console/shader errors;
   typecheck, 18 tests and build pass.
+
+Revision 2, milestone 3 (five remaining spells): Time Fracture and Skybreak.
+
+- Time Fracture (`src/fx/lab/timeFracture*.ts`): effect-time 4.75 s; wind-up 0-0.75 s,
+  freeze 0.75-3.6 s, shatter at 3.6 s, aftermath 3.6-4.75 s. Custom glass-dome shader
+  (fresnel, facets, scrolling noise, dissolve) and temporal floor-clock decal shader
+  (rings, ticks, hands, arcs, dissolve). Wind-up forms the dome, base ring, hourglass
+  crystal, time rings, spiral ribbon trails and suspended shards; freeze holds shards,
+  motes, rings and hourglass with slow drift and pulsing light; shatter fires
+  `ctx.impact`, flash, energy burst dome, twin shockwave rings, crack decal, 34 glass
+  shards, 14 lit debris chunks, 160 embers and 55 haze particles; aftermath dissolves and
+  fades everything.
+- Skybreak (`src/fx/lab/skybreak*.ts`): effect-time 4.5 s; wind-up 0-0.7 s, lift
+  0.7-2.5 s, slam 2.5-2.95 s, impact at 2.95 s, aftermath 2.95-4.5 s. Custom cyclone
+  shader on two open funnel layers and cyclone spiral decal shader on the floor, five
+  helix ribbon streams, three wind rings, 26 debris chunks lifted on spiral paths then
+  slammed outward, 170 embers and 60 haze particles. Slam triggers `ctx.impact`, flash,
+  burst dome, twin shockwave rings, crack decal, settling debris and decaying lights.
+- Both verified in headless Chrome by dispatching keys 5 and 6: no console/shader errors;
+  typecheck, 18 tests and build pass. All six lab spells now match Starfall quality.
 - Fix: ShockWaveEffect transforms UVs and cannot share an EffectPass with convolution effects
   (Bloom/ChromaticAberration). It now runs in its own EffectPass, with tone mapping in a
   final EffectPass; previously the EffectPass constructor threw before the lab UI was shown.

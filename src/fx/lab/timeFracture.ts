@@ -1,217 +1,206 @@
-import * as THREE from 'three';
 import { easeInCubic, easeOutBack, easeOutCubic, easeOutExpo, segment } from '../easing';
-import { createDecalMaterial, createGlassMaterial } from '../decalMaterials';
-import { createEnergyMaterial } from '../surfaceMaterials';
-import { addLight, disposeGroup, makeParticles, setUniform } from './labCommon';
+import { disposeGroup, setUniform } from './labCommon';
+import { buildTimeFractureStage } from './timeFractureBuild';
+import { DURATION, FREEZE_END, WINDUP_END } from './timeFractureShared';
 import type { LabEffectDefinition, LabEffectHandle } from './labTypes';
-
-const DURATION = 3.6;
-const SHATTER = 2.6;
-const DOME_RADIUS = 4.5;
 
 export const timeFracture: LabEffectDefinition = {
   id: 5,
   name: 'Time Fracture',
   sigil: 'V shape',
-  blurb: 'A glass dome freezes everything inside, then shatters all stored damage',
+  blurb: 'A glass dome freezes everything inside for 3 s, then shatters all stored damage',
   accent: '#a8ffe8',
   duration: DURATION,
   create(ctx): LabEffectHandle {
-    const group = new THREE.Group();
-    const mintA = 0x4fe0c8;
-    const mintB = 0xd6fff5;
-
-    const domeMat = createGlassMaterial({ colorA: mintA, colorB: mintB, intensity: 2.3, opacity: 1 });
-    const shardMat = createGlassMaterial({ colorA: 0x8fffe8, colorB: 0xffffff, intensity: 2.8, opacity: 1 });
-    const ringMat = createEnergyMaterial({ colorA: mintA, colorB: mintB, intensity: 2.6, noiseScale: 2.8, scroll: 0.5 });
-    const flashMat = createEnergyMaterial({ colorA: 0xa8ffe8, colorB: 0xffffff, intensity: 4.2, noiseScale: 3.0, scroll: 0.6 });
-    const decalMat = createDecalMaterial({ colorA: mintA, colorB: mintB, intensity: 2.3, opacity: 0 });
-
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(DOME_RADIUS, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2),
-      domeMat,
-    );
-    group.add(dome);
-
-    const baseRing = new THREE.Mesh(new THREE.TorusGeometry(DOME_RADIUS, 0.07, 6, 96), ringMat);
-    baseRing.rotation.x = Math.PI / 2;
-    baseRing.position.y = 0.08;
-    group.add(baseRing);
-
-    const timeRings = new THREE.Group();
-    for (let i = 0; i < 3; i++) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4 + i * 0.55, 0.04, 5, 48), ringMat);
-      ring.rotation.x = Math.PI / 2 + (i - 1) * 0.35;
-      ring.rotation.y = i * 0.8;
-      ring.position.y = 1.8 + i * 0.25;
-      timeRings.add(ring);
-    }
-    group.add(timeRings);
-
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), shardMat);
-    crystal.position.y = 2.0;
-    group.add(crystal);
-
-    const decal = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), decalMat);
-    decal.rotation.x = -Math.PI / 2;
-    decal.position.y = 0.04;
-    group.add(decal);
-
-    const shardGeo = new THREE.OctahedronGeometry(0.26, 0);
-    const shards: THREE.Mesh[] = [];
-    const shardData: Array<{ angle: number; radius: number; y: number; size: number; spin: number }> = [];
-    for (let i = 0; i < 28; i++) {
-      const shard = new THREE.Mesh(shardGeo, shardMat);
-      shards.push(shard);
-      group.add(shard);
-      shardData.push({
-        angle: (i / 28) * Math.PI * 2 + i * 0.37,
-        radius: 1.0 + ((i * 0.618) % 1) * 3.0,
-        y: 0.45 + ((i * 0.37) % 1) * 3.4,
-        size: 0.55 + ((i * 0.53) % 1) * 1.15,
-        spin: 0.4 + ((i * 0.29) % 1) * 1.1,
-      });
-    }
-
-    const flash = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), flashMat);
-    flash.position.y = 1.8;
-    flash.visible = false;
-    group.add(flash);
-
-    const shock = new THREE.Mesh(new THREE.RingGeometry(0.74, 1, 96), ringMat);
-    shock.rotation.x = -Math.PI / 2;
-    shock.position.y = 0.09;
-    shock.visible = false;
-    group.add(shock);
-
-    const motes = makeParticles(ctx, 90, mintA, mintB, 0.35, 0.95, 3.0);
-    group.add(motes.points);
-    const light = addLight(group, 0x8fffe8, 0, 24);
-    light.position.set(0, 2.0, 0);
-    const materials = [domeMat, shardMat, ringMat, flashMat, decalMat];
-
+    const {
+      group, materials, domeMat, crystalMat, shardMat, temporalMat, crackMat, ringMat,
+      ribbonMat, flashMat, burstMat, shockMat, debrisMat, dome, baseRing, temporalDecal,
+      cracks, timeRings, hourglass, core, hourRing, spiral, shards, shardData, debris,
+      debrisData, flash, burst, shock, shock2, embers, haze, coreLight, groundLight,
+    } = buildTimeFractureStage(ctx);
     let impacted = false;
 
     return {
       group,
-      update(time: number, _dt: number): void {
-        for (const m of materials) setUniform(m, 'uTime', time);
-        const windup = segment(time, 0, 0.65);
-        const hold = segment(time, 0.65, SHATTER);
-        const after = segment(time, SHATTER, DURATION);
+      update(time: number): void {
+        for (const material of materials) setUniform(material, 'uTime', time);
+        const windup = segment(time, 0, WINDUP_END);
+        const hold = segment(time, WINDUP_END, FREEZE_END);
+        const after = segment(time, FREEZE_END, DURATION);
 
-        if (!impacted && time >= SHATTER) {
+        if (!impacted && time >= FREEZE_END) {
           impacted = true;
-          ctx.impact(1.3);
+          ctx.impact(1.85, 0, 1.8, 0);
+        }
+        if (time < FREEZE_END) {
+          ctx.rumble(0.04 + windup * 0.08 + hold * 0.035 + Math.sin(time * 3) * 0.015);
         }
 
-        const grow = Math.min(1.04, easeOutBack(segment(time, 0.05, 0.8)));
-        const shatterPop = easeOutCubic(segment(time, SHATTER, SHATTER + 0.35));
-        dome.visible = time >= 0.05 && time < SHATTER + 0.45;
+        const grow = Math.min(1.04, easeOutBack(segment(time, 0.05, 0.85)));
+        const shatterPop = easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 0.35));
+        dome.visible = time >= 0.05 && time < FREEZE_END + 0.45;
         if (dome.visible) {
           dome.scale.setScalar(Math.max(0.01, grow * (1 + shatterPop * 0.16)));
-          setUniform(domeMat, 'uOpacity', (0.65 + 0.25 * Math.sin(time * 3) ** 2) * (1 - easeOutCubic(segment(time, SHATTER, SHATTER + 0.4))));
+          setUniform(domeMat, 'uOpacity', (0.7 + 0.25 * Math.sin(time * 3) ** 2) * (1 - easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 0.4))));
+          setUniform(domeMat, 'uDissolve', easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 0.45)) * 1.25);
         }
         baseRing.visible = dome.visible;
         baseRing.scale.setScalar(Math.max(0.01, grow * (1 + shatterPop * 0.3)));
-        baseRing.rotation.z = time * 0.35;
+        baseRing.rotation.z = time * 0.3;
 
-        crystal.visible = time < SHATTER;
-        if (crystal.visible) {
-          crystal.scale.setScalar(Math.max(0.01, grow * (0.85 + 0.15 * Math.sin(time * 4))));
-          crystal.rotation.set(time * 0.35, time * 0.5, time * 0.2);
+        temporalDecal.scale.setScalar(Math.max(0.01, (0.25 + easeOutCubic(segment(time, 0.05, 0.95)) * 5.4) * (1 + easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 0.5)) * 0.5)));
+        setUniform(temporalMat, 'uOpacity', time < FREEZE_END
+          ? windup * (0.55 + 0.2 * Math.sin(time * 4) ** 2 + hold * 0.15)
+          : 0.9 * (1 - easeInCubic(segment(time, DURATION - 0.9, DURATION))));
+        setUniform(temporalMat, 'uIntensity', 2.2 + hold * 0.8);
+        setUniform(temporalMat, 'uDissolve', easeOutCubic(segment(time, DURATION - 0.8, DURATION)) * 1.2);
+
+        setUniform(ringMat, 'uOpacity', time < FREEZE_END
+          ? 0.35 + grow * 0.5 + 0.15 * Math.sin(time * 4) ** 2
+          : 0.85 * (1 - easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 0.5))));
+        setUniform(ringMat, 'uDissolve', easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 0.55)) * 1.2);
+
+        timeRings.visible = time > 0.25 && time < FREEZE_END + 0.5;
+        timeRings.rotation.y = time * 0.28;
+        timeRings.children.forEach((ring, i) => {
+          ring.rotation.z = time * (i % 2 === 0 ? 0.35 : -0.5);
+          ring.scale.setScalar(Math.max(0.01, grow * (1 - easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 0.45)) * 0.4)));
+        });
+
+        hourglass.visible = time > 0.15 && time < FREEZE_END + 0.05;
+        if (hourglass.visible) {
+          hourglass.scale.setScalar(Math.max(0.01, grow * (0.9 + 0.1 * Math.sin(time * 2.5))));
+          hourglass.position.y = 2.2 + Math.sin(time * 1.4) * 0.1 * (1 - hold * 0.5);
+          hourglass.rotation.y = time * (0.4 + hold * 0.25);
+          hourRing.rotation.z = time * 0.9;
+          core.scale.setScalar(1 + Math.sin(time * 5) * 0.12);
+          setUniform(crystalMat, 'uOpacity', 0.9 * Math.min(1, grow));
+          setUniform(crystalMat, 'uDissolve', easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 0.25)) * 1.25);
         }
 
-        timeRings.visible = time > 0.25 && time < SHATTER + 0.5;
-        timeRings.rotation.y = time * 0.45;
-        timeRings.children.forEach((ring, i) => {
-          ring.rotation.z = time * (i % 2 === 0 ? 0.5 : -0.7);
-          const scale = Math.max(0.01, grow * (1 - easeOutCubic(segment(time, SHATTER, SHATTER + 0.45)) * 0.4));
-          ring.scale.setScalar(scale);
-        });
-        setUniform(ringMat, 'uDissolve', easeOutCubic(segment(time, SHATTER, SHATTER + 0.55)) * 1.2);
+        spiral.visible = time > 0.2 && time < FREEZE_END + 0.35;
+        spiral.rotation.y = time * 0.35;
+        spiral.scale.setScalar(Math.max(0.01, grow * (1 - easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 0.4)) * 0.5)));
+        setUniform(ribbonMat, 'uReveal', Math.min(1.06, easeOutCubic(segment(time, 0.15, 1.0)) * 1.06));
+        setUniform(ribbonMat, 'uDissolve', easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 0.5)) * 1.25);
+        setUniform(ribbonMat, 'uOpacity', (0.35 + hold * 0.25) * (1 - easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 0.5))));
 
-        decal.scale.setScalar(0.3 + grow * 5.0);
-        setUniform(decalMat, 'uOpacity', time < SHATTER
-          ? windup * (0.45 + 0.2 * Math.sin(time * 4) ** 2)
-          : 0.85 * (1 - easeInCubic(after)));
-        setUniform(decalMat, 'uIntensity', 2.3 + hold * 1.2);
+        cracks.visible = time >= FREEZE_END;
+        if (cracks.visible) {
+          cracks.scale.setScalar(Math.max(0.01, easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 1.4)) * 10.5));
+          cracks.rotation.z = time * 0.1;
+          setUniform(crackMat, 'uOpacity', easeOutCubic(segment(time, FREEZE_END + 0.05, FREEZE_END + 0.4)) * (1 - easeInCubic(segment(time, DURATION - 0.9, DURATION))) * 0.9);
+        }
+
+        const flashP = segment(time, FREEZE_END, FREEZE_END + 0.55);
+        flash.visible = time >= FREEZE_END && flashP < 1;
+        if (flash.visible) {
+          flash.scale.setScalar(0.5 + easeOutExpo(flashP) * 5.4);
+          flash.rotation.set(time * 2, time * 3, time * 1.5);
+          setUniform(flashMat, 'uOpacity', (1 - flashP) * 1.25);
+          setUniform(flashMat, 'uDissolve', easeOutCubic(flashP) * 1.15);
+        }
+        const burstP = segment(time, FREEZE_END, FREEZE_END + 0.85);
+        burst.visible = time >= FREEZE_END && burstP < 1;
+        if (burst.visible) {
+          burst.scale.setScalar(0.4 + easeOutExpo(burstP) * 7.2);
+          setUniform(burstMat, 'uOpacity', (1 - easeOutCubic(burstP)) * 0.9);
+          setUniform(burstMat, 'uDissolve', easeOutCubic(burstP) * 1.2);
+        }
+        const shockP = segment(time, FREEZE_END, FREEZE_END + 1.05);
+        shock.visible = time >= FREEZE_END && shockP < 1;
+        shock2.visible = time >= FREEZE_END + 0.04 && segment(time, FREEZE_END + 0.04, FREEZE_END + 1.15) < 1;
+        setUniform(shockMat, 'uOpacity', shock.visible ? (1 - shockP) * 1.15 : 0);
+        setUniform(shockMat, 'uDissolve', easeOutCubic(shockP) * 0.95);
+        if (shock.visible) {
+          shock.scale.setScalar(0.4 + easeOutCubic(shockP) * 12.8);
+          shock.rotation.z = time * 0.2;
+        }
+        if (shock2.visible) {
+          const p2 = segment(time, FREEZE_END + 0.04, FREEZE_END + 1.15);
+          shock2.scale.setScalar(0.5 + easeOutCubic(p2) * 11.2);
+          shock2.rotation.z = -time * 0.24;
+        }
 
         shards.forEach((shard, i) => {
           const data = shardData[i];
           const appear = Math.min(1, grow);
-          if (time < SHATTER) {
+          if (time < FREEZE_END) {
             const angle = data.angle + time * 0.22 * data.spin;
             const radius = data.radius * (0.85 + 0.15 * appear) + Math.sin(time * 0.8 + i) * 0.15;
-            shard.position.set(
-              Math.cos(angle) * radius,
-              data.y + Math.sin(time * 1.1 + i * 1.7) * 0.16,
-              Math.sin(angle) * radius,
-            );
+            shard.position.set(Math.cos(angle) * radius, data.y + Math.sin(time * 1.1 + i * 1.7) * 0.16, Math.sin(angle) * radius);
             shard.rotation.set(time * 0.5 * data.spin + i, time * 0.4, time * 0.6);
             shard.scale.setScalar(Math.max(0.001, data.size * appear));
           } else {
-            const burst = easeOutCubic(after);
-            const angle = data.angle + SHATTER * 0.22 * data.spin + after * 0.8;
-            const radius = data.radius + burst * (4.0 + data.size * 3.2);
+            const burstP = easeOutCubic(after);
+            const angle = data.angle + FREEZE_END * 0.22 * data.spin + after * 0.8;
+            const radius = data.radius + burstP * (4.2 + data.size * 3.4);
             const arc = Math.sin(Math.min(1, after * 1.35) * Math.PI);
-            shard.position.set(
-              Math.cos(angle) * radius,
-              Math.max(0.25, data.y + arc * (1.4 + data.size) - burst * 1.4),
-              Math.sin(angle) * radius,
-            );
+            shard.position.set(Math.cos(angle) * radius, Math.max(0.25, data.y + arc * (1.4 + data.size) - burstP * 1.5), Math.sin(angle) * radius);
             shard.rotation.set(time * 3 + i, time * 2.5, time * 2);
             shard.scale.setScalar(Math.max(0.001, data.size * (1 - easeOutCubic(after))));
           }
         });
-        setUniform(shardMat, 'uOpacity', time < SHATTER ? 0.9 * Math.min(1, grow) : 1 - easeOutCubic(segment(after, 0.15, 1)));
+        setUniform(shardMat, 'uOpacity', time < FREEZE_END ? 0.85 * Math.min(1, grow) : 1 - easeOutCubic(segment(after, 0.1, 0.95)));
+        setUniform(shardMat, 'uDissolve', easeOutCubic(segment(after, 0.2, 1)) * 1.2);
 
-        const flashP = segment(time, SHATTER, SHATTER + 0.5);
-        flash.visible = time >= SHATTER && flashP < 1;
-        if (flash.visible) {
-          flash.scale.setScalar(0.4 + easeOutExpo(flashP) * 4.6);
-          flash.rotation.set(time * 2, time * 3, time * 1.5);
-          setUniform(flashMat, 'uOpacity', (1 - flashP) * 1.2);
-          setUniform(flashMat, 'uDissolve', easeOutCubic(flashP) * 1.15);
-        }
+        debris.forEach((chunk, i) => {
+          const data = debrisData[i];
+          const launch = segment(time, FREEZE_END + data.delay, FREEZE_END + data.delay + 1.6);
+          const show = time >= FREEZE_END + data.delay && launch < 1;
+          chunk.visible = show;
+          if (!show) return;
+          const dist = easeOutCubic(launch) * data.speed;
+          const height = 0.2 + Math.sin(launch * Math.PI) * data.lift;
+          chunk.position.set(Math.cos(data.angle) * dist, Math.max(0.2, height), Math.sin(data.angle) * dist);
+          chunk.rotation.set(time * 3.4 + i, time * 2.7, time * 3.1);
+          chunk.scale.setScalar(Math.max(0.01, data.size * (1 - easeInCubic(segment(launch, 0.78, 1)))));
+        });
+        setUniform(debrisMat, 'uDissolve', easeOutCubic(segment(time, DURATION - 0.9, DURATION)) * 1.25);
 
-        const shockP = segment(time, SHATTER, SHATTER + 0.95);
-        shock.visible = time >= SHATTER && shockP < 1;
-        if (shock.visible) {
-          shock.scale.setScalar(0.4 + easeOutCubic(shockP) * 10.8);
-          shock.rotation.z = time * 0.28;
-          setUniform(ringMat, 'uOpacity', (1 - shockP) * 1.1);
-        }
-
-        const count = motes.seeds.length;
+        const count = embers.seeds.length;
         for (let i = 0; i < count; i++) {
-          const seed = motes.seeds[i];
+          const seed = embers.seeds[i];
           const u = i / count;
-          if (time < SHATTER) {
-            const angle = seed + time * 0.18;
-            const radius = (0.7 + u * 3.3) * (0.5 + grow * 0.5);
-            const y = 0.35 + ((u * 3.6 + Math.sin(time * 0.7 + i) * 0.25) % 3.6) * grow;
-            motes.positions[i * 3] = Math.cos(angle) * radius;
-            motes.positions[i * 3 + 1] = y;
-            motes.positions[i * 3 + 2] = Math.sin(angle) * radius;
+          if (time < FREEZE_END) {
+            const angle = seed + time * (0.1 + u * 0.12);
+            const radius = (0.6 + u * 3.5) * (0.5 + grow * 0.5);
+            embers.positions[i * 3] = Math.cos(angle) * radius;
+            embers.positions[i * 3 + 1] = 0.3 + ((u * 3.9 + Math.sin(time * 0.6 + seed) * 0.25 + 4) % 4.0) * grow;
+            embers.positions[i * 3 + 2] = Math.sin(angle) * radius;
           } else {
-            const burst = easeOutCubic(after);
-            const angle = seed + after * 1.2;
-            const dist = burst * (2.4 + u * 5.2);
-            motes.positions[i * 3] = Math.cos(angle) * dist;
-            motes.positions[i * 3 + 1] = 1.2 + Math.sin(angle * 2) * dist * 0.5 + after * 0.5;
-            motes.positions[i * 3 + 2] = Math.sin(angle) * dist;
+            const burstP = easeOutCubic(after);
+            const angle = seed + after * 1.1;
+            const dist = burstP * (2.4 + u * 5.6);
+            const arc = Math.sin(Math.min(1, after * 1.55) * Math.PI);
+            embers.positions[i * 3] = Math.cos(angle) * dist;
+            embers.positions[i * 3 + 1] = 1.2 + Math.sin(angle * 2) * dist * 0.45 + arc * (0.5 + u * 1.8) + after * 0.4;
+            embers.positions[i * 3 + 2] = Math.sin(angle) * dist;
           }
         }
-        motes.commit();
-        setUniform(motes.material, 'uTime', time);
-        setUniform(motes.material, 'uOpacity', time < SHATTER
-          ? Math.min(1, windup * 2) * 0.85
-          : 1 - easeOutCubic(segment(after, 0.4, 1)));
+        embers.commit();
+        setUniform(embers.material, 'uTime', time);
+        setUniform(embers.material, 'uOpacity', time < FREEZE_END ? Math.min(1, windup * 2) * 0.8 : 1 - easeOutCubic(segment(after, 0.4, 1)));
 
-        light.intensity = time < SHATTER
-          ? (10 + grow * 18) * (0.85 + 0.15 * Math.sin(time * 5))
-          : 62 * Math.pow(1 - segment(time, SHATTER, SHATTER + 1.1), 2);
+        for (let i = 0; i < haze.seeds.length; i++) {
+          const seed = haze.seeds[i];
+          const u = i / haze.seeds.length;
+          const angle = seed + after * 0.7;
+          const radius = 1.0 + u * 3.0 + after * 2.2;
+          haze.positions[i * 3] = Math.cos(angle) * radius;
+          haze.positions[i * 3 + 1] = 0.4 + after * (2.4 + u * 2.4);
+          haze.positions[i * 3 + 2] = Math.sin(angle) * radius;
+        }
+        haze.commit();
+        setUniform(haze.material, 'uTime', time);
+        setUniform(haze.material, 'uOpacity', easeOutCubic(segment(after, 0, 0.22)) * (1 - easeOutCubic(segment(after, 0.45, 0.98))) * 0.5);
+
+        coreLight.intensity = time < FREEZE_END
+          ? (10 + grow * 16 + hold * 6) * (0.85 + 0.15 * Math.sin(time * 5))
+          : 65 * Math.pow(1 - segment(time, FREEZE_END, FREEZE_END + 1.1), 2);
+        groundLight.intensity = time < FREEZE_END
+          ? 0
+          : 48 * easeOutCubic(segment(time, FREEZE_END, FREEZE_END + 0.28)) * (1 - easeInCubic(segment(time, DURATION - 0.9, DURATION))) * (0.85 + 0.15 * Math.sin(time * 11));
       },
       dispose(): void {
         group.removeFromParent();
