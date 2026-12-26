@@ -19,6 +19,11 @@ export interface HollowMagusCallbacks {
   onStatus(text: string): void;
   onPhase2Eclipse(): void;
   onDefeated(): void;
+  onAwaken?(): void;
+  onShieldBounce?(): void;
+  onShieldShatter?(): void;
+  onShieldReform?(): void;
+  onAttackCast?(attackName: string): void;
 }
 
 export interface BossHudSnapshot {
@@ -268,6 +273,7 @@ export class HollowMagusBoss {
     this.attackCooldown = 1.6;
     this.callbacks.onBanner('The Hollow Magus', 'Shatter his shield with a spell combo');
     this.callbacks.onImpact(0.7, this.x, 2.4, this.z);
+    this.callbacks.onAwaken?.();
     this.playAnim('Cast_Book', 0.16, true);
     this.animResetTimer = 1.25;
   }
@@ -285,6 +291,7 @@ export class HollowMagusBoss {
     this.playAnim('Stagger', 0.1, true);
     this.animResetTimer = 1.1;
     this.callbacks.onImpact(1.15, this.x, 2.5, this.z);
+    this.callbacks.onShieldShatter?.();
     this.callbacks.onBanner('Shield Shattered', `${comboName} · 6s Vulnerable`);
   }
 
@@ -294,6 +301,7 @@ export class HollowMagusBoss {
     if (!this.awakened) this.awaken();
     if (this.shielded) {
       this.shieldFlash = 1.0;
+      this.callbacks.onShieldBounce?.();
       this.callbacks.onStatus('SHIELDED · LAND A COMBO TO BREAK');
       return 0;
     }
@@ -418,6 +426,7 @@ export class HollowMagusBoss {
         this.shielded = true;
         this.shield.group.visible = true;
         this.shieldFlash = 0.85;
+        this.callbacks.onShieldReform?.();
         this.callbacks.onStatus('SHIELD REFORMED');
       }
     } else {
@@ -463,12 +472,14 @@ export class HollowMagusBoss {
       this.animResetTimer = 1.25;
       this.spawnBoneFissures(player);
       this.callbacks.onStatus('CROOK OF THE RIFT');
+      this.callbacks.onAttackCast?.('Crook of the Rift');
     } else if (pick === 1) {
       // 2. Floating Skull — Chorus of the Hollow (5 homing spectral skulls!)
       this.playAnim('Cast_Book', 0.14, true);
       this.animResetTimer = 1.25;
       this.spawnChorusSkulls();
       this.callbacks.onStatus('CHORUS OF THE HOLLOW');
+      this.callbacks.onAttackCast?.('Chorus of the Hollow');
     } else if (pick === 2) {
       // 3. Grimoire — Forbidden Passage (rune cage + summons 2 Husks!)
       this.playAnim('Cast_Book', 0.14, true);
@@ -476,12 +487,14 @@ export class HollowMagusBoss {
       this.spawnGlyphCage(player.x, player.z);
       this.callbacks.onSummonHusks(2, this.x + 2.2, this.z + 3.2);
       this.callbacks.onStatus('FORBIDDEN PASSAGE');
+      this.callbacks.onAttackCast?.('Forbidden Passage');
     } else {
       // 4. Staff + Book — Necrotic Eclipse (sweeping void beam!)
       this.playAnim('Cast_Beam', 0.16, true);
       this.animResetTimer = 2.6;
       this.startVoidBeam(player);
       this.callbacks.onStatus('NECROTIC ECLIPSE');
+      this.callbacks.onAttackCast?.('Necrotic Eclipse');
     }
   }
 

@@ -21,6 +21,9 @@ export interface CombatCallbacks {
   onWaveCleared(wave: number, totalWaves: number): void;
   onAllWavesCleared(): void;
   onShotAbsorbed(x: number, z: number): void;
+  onEnemyHit?(kind: EnemyKind, x: number, z: number): void;
+  onEnemyDeath?(kind: EnemyKind, x: number, z: number): void;
+  onSpitterShot?(x: number, z: number): void;
 }
 
 export class CombatField {
@@ -29,6 +32,7 @@ export class CombatField {
   private readonly shots = new EnemyShotPool();
   private readonly shotView: EnemyShotView;
   private readonly views = new Map<number, EnemyView>();
+  private readonly lastHp = new Map<number, number>();
   private readonly waveEvents: WaveEvents;
   private nextId = 1;
   private spawnIndex = 0;
@@ -73,6 +77,7 @@ export class CombatField {
       view.dispose();
     }
     this.views.clear();
+    this.lastHp.clear();
     this.enemies.length = 0;
     this.shots.reset();
     this.shotView.reset();
@@ -111,8 +116,10 @@ export class CombatField {
       step,
       {
         onPlayerHit: (damage, source) => this.callbacks.onPlayerHit(damage, source.x, source.z),
-        onSpitterShot: (shot) =>
-          this.shots.spawn(shot.x, shot.z, shot.dirX, shot.dirZ, shot.damage, shot.sourceId),
+        onSpitterShot: (shot) => {
+          this.shots.spawn(shot.x, shot.z, shot.dirX, shot.dirZ, shot.damage, shot.sourceId);
+          this.callbacks.onSpitterShot?.(shot.x, shot.z);
+        },
       },
       disabled,
     );
@@ -132,6 +139,12 @@ export class CombatField {
     );
 
     for (const enemy of this.enemies) {
+      const previousHp = this.lastHp.get(enemy.id);
+      if (previousHp !== undefined && enemy.hp < previousHp - 1e-4) {
+        this.callbacks.onEnemyHit?.(enemy.kind, enemy.x, enemy.z);
+        if (!enemy.alive) this.callbacks.onEnemyDeath?.(enemy.kind, enemy.x, enemy.z);
+      }
+      this.lastHp.set(enemy.id, enemy.hp);
       this.views.get(enemy.id)?.update(enemy, step, elapsed, camera, showBars);
     }
 
@@ -144,6 +157,7 @@ export class CombatField {
         view.dispose();
         this.views.delete(enemy.id);
       }
+      this.lastHp.delete(enemy.id);
       this.enemies.splice(i, 1);
     }
 
@@ -164,6 +178,7 @@ export class CombatField {
       const pz = d > clampedR ? (sz / d) * clampedR : sz;
       const enemy = createEnemy('husk', this.nextId++, px, pz);
       this.enemies.push(enemy);
+      this.lastHp.set(enemy.id, enemy.hp);
       const view = createEnemyView(enemy);
       this.views.set(enemy.id, view);
       this.scene.add(view.group);
@@ -198,6 +213,7 @@ export class CombatField {
     const point = waveSpawnPoint(this.spawnIndex++);
     const enemy = createEnemy(kind, this.nextId++, point.x, point.z);
     this.enemies.push(enemy);
+    this.lastHp.set(enemy.id, enemy.hp);
     const view = createEnemyView(enemy);
     this.views.set(enemy.id, view);
     this.scene.add(view.group);

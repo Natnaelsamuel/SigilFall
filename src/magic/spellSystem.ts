@@ -39,6 +39,15 @@ import type { SigilId, SpellKey } from './types';
 
 export type { SpellFeedback } from './castState';
 
+export interface SpellSoundHooks {
+  cast?(key: SpellKey): void;
+  impact?(key: SpellKey, x: number, z: number): void;
+  freeze?(x: number, z: number): void;
+  stormHit?(x: number, z: number): void;
+  arcFire?(empowered: boolean): void;
+  arcHit?(empowered: boolean, x: number, z: number): void;
+}
+
 export interface SpellBossTarget {
   readonly x: number;
   readonly z: number;
@@ -61,6 +70,7 @@ export class SpellSystem implements CastRuntime {
     dummies: DummyState[],
     feedback: SpellFeedback,
     readonly pixelRatio: number,
+    private readonly sounds?: SpellSoundHooks,
   ) {
     this.dummies = dummies;
     this.feedback = feedback;
@@ -70,6 +80,7 @@ export class SpellSystem implements CastRuntime {
         const dmg = CONFIG.magic.arc.damage * (arc.empowered ? 2.4 : 1);
         const tint = arc.empowered ? 0xffd275 : 0xbfe9ff;
         this.dealDamage(dummy, dmg, arc.x, arc.z, tint);
+        this.sounds?.arcHit?.(arc.empowered === true, arc.x, arc.z);
         if (arc.empowered) this.feedback.status('RESONANCE BOLT');
       },
       (x, z) => this.feedback.impact(0.32, x, 1.35, z),
@@ -79,6 +90,7 @@ export class SpellSystem implements CastRuntime {
         if (Math.hypot(arc.x - this.boss.x, arc.z - this.boss.z) > hitR) return false;
         const dmg = CONFIG.magic.arc.damage * (arc.empowered ? 2.4 : 1);
         this.boss.takeDamage(dmg);
+        this.sounds?.arcHit?.(arc.empowered === true, arc.x, arc.z);
         if (arc.empowered) this.feedback.status('RESONANCE BOLT');
         return true;
       },
@@ -99,7 +111,8 @@ export class SpellSystem implements CastRuntime {
   fireArc(aimX: number, aimZ: number, player: PlayerState): void {
     const dir = directionTo(player.x, player.z, aimX, aimZ, Math.sin(player.facing), Math.cos(player.facing));
     player.facing = Math.atan2(dir.x, dir.z);
-    this.arcs.fire(player.x, player.z, dir.x, dir.z);
+    const empowered = this.arcs.fire(player.x, player.z, dir.x, dir.z);
+    this.sounds?.arcFire?.(empowered);
   }
 
   castBySigil(sigil: SigilId, aimX: number, aimZ: number, player: PlayerState): boolean {
@@ -143,6 +156,7 @@ export class SpellSystem implements CastRuntime {
     }
     startCooldown(this.cooldowns, key);
     this.feedback.status(spell.name);
+    this.sounds?.cast?.(key);
     return true;
   }
 
@@ -167,7 +181,27 @@ export class SpellSystem implements CastRuntime {
         cast.time += dt;
         if (cast.key === 'starfall' && cast.holdFracture && cast.time > cast.holdAt) cast.time = cast.holdAt;
       }
+      const wasImpacted = cast.impacted;
+      const wasCaptured = cast.captured;
+      const wasShattered = cast.shattered;
+      const wasLiftedDone = cast.liftedDone;
+      const hitIndexBefore = cast.hitIndex;
       processCast(cast, dt, player, this);
+      if (cast.key === 'stormstep' && cast.hitIndex > hitIndexBefore) {
+        const hits = cast.hitIndex - hitIndexBefore;
+        for (let h = 0; h < hits; h++) this.sounds?.stormHit?.(cast.x, cast.z);
+      }
+      if (cast.key === 'timeFracture' && cast.captured && !wasCaptured) {
+        this.sounds?.freeze?.(cast.x, cast.z);
+      }
+      if (cast.key === 'timeFracture' && cast.shattered && !wasShattered) {
+        this.sounds?.impact?.(cast.key, cast.x, cast.z);
+      } else if (cast.key !== 'timeFracture' && cast.impacted && !wasImpacted) {
+        this.sounds?.impact?.(cast.key, cast.x, cast.z);
+      }
+      if (cast.key === 'skybreak' && cast.liftedDone && !wasLiftedDone) {
+        this.sounds?.impact?.(cast.key, cast.x, cast.z);
+      }
       if (cast.time >= cast.spell.effect.duration) cast.dead = true;
       if (!cast.dead) cast.handle.update(cast.time, advance ? dt : 0);
     }

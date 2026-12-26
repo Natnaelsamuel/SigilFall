@@ -26,7 +26,7 @@ export class ArcSystem {
     this.scene.add(this.boltLight);
   }
 
-  fire(x: number, z: number, dirX: number, dirZ: number): void {
+  fire(x: number, z: number, dirX: number, dirZ: number): boolean {
     const cfg = CONFIG.magic.arc;
     const len = Math.hypot(dirX, dirZ) || 1;
     const nx = dirX / len;
@@ -50,6 +50,7 @@ export class ArcSystem {
     this.scene.add(view.group);
     view.sync(arc, 0);
     this.active.push({ arc, view });
+    return empowered;
   }
 
   update(dt: number, elapsed: number, dummies: DummyState[]): void {

@@ -33,6 +33,9 @@ export interface ArcaneTricksCallbacks {
   onClearProjectiles(x: number, z: number, radius: number): number;
   onImpact(strength: number, x: number, y: number, z: number): void;
   onStatus(text: string): void;
+  onWakeArm?(): void;
+  onWakePop?(x: number, z: number): void;
+  onAegisPulse?(parriedCount: number): void;
 }
 
 const AEGIS_COOLDOWN = 5.0;
@@ -105,6 +108,7 @@ export class ArcaneTricks {
         detonated: false,
       });
     }
+    this.callbacks.onWakeArm?.();
   }
 
   /** Fires Aegis Pulse (KeyQ) — golden-cyan counter-nova that shatters incoming shots! */
@@ -119,6 +123,7 @@ export class ArcaneTricks {
     const cleared = this.callbacks.onClearProjectiles(x, z, AEGIS_RADIUS + 0.6);
     this.callbacks.onDamageArea(x, z, AEGIS_RADIUS, 20, 0xffe19c);
     this.callbacks.onImpact(cleared > 0 ? 0.65 : 0.42, x, 1.1, z);
+    this.callbacks.onAegisPulse?.(cleared);
     this.callbacks.onStatus(cleared > 0 ? `AEGIS PARRY · ${cleared} SHATTERED` : 'AEGIS PULSE');
     return true;
   }
@@ -140,6 +145,7 @@ export class ArcaneTricks {
         this.spawnWave(m.x, m.z, 2.35, 0x6ae8ff, 0.28);
         this.callbacks.onDamageArea(m.x, m.z, 2.45, 16, 0x8ef2ff);
         this.callbacks.onImpact(0.24, m.x, 0.4, m.z);
+        this.callbacks.onWakePop?.(m.x, m.z);
         this.scene.remove(m.group);
         (m.core.material as THREE.Material).dispose();
         (m.ring.material as THREE.Material).dispose();

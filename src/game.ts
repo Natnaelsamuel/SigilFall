@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { AmbienceMood } from './audio/ambience';
+import { GameAudio } from './audio/gameAudio';
 import { CONFIG } from './config';
 import { createArena } from './core/arena';
 import { ThirdPersonCamera } from './core/camera';
@@ -63,6 +65,13 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
   const strokeCanvas = new StrokeCanvas();
   const stroke = new StrokeBuilder();
   new SensitivitySlider((sensitivity) => cameraRig.setSensitivity(sensitivity));
+  const audio = new GameAudio();
+  window.addEventListener('keydown', (event) => {
+    if (event.code === 'KeyM' && !event.repeat) {
+      event.preventDefault();
+      audio.toggleMute();
+    }
+  });
 
   let spellSystem!: SpellSystem;
   let deathOverlay!: DeathOverlay;
@@ -73,6 +82,15 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
   let started = false;
   let runPending = true;
   let victoryTimer: number | null = null;
+  let beamSweepTimer: number | null = null;
+  let stepAccumulator = 0;
+
+  const clearBeamTimer = (): void => {
+    if (beamSweepTimer !== null) {
+      window.clearTimeout(beamSweepTimer);
+      beamSweepTimer = null;
+    }
+  };
 
   const applyPlayerDamage = (damage: number, sourceX: number, sourceZ: number): void => {
     if (dead || won) return;
@@ -85,10 +103,14 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     cameraRig.addShake(0.4 + damage / 30);
     if (health.hp <= 0) {
       dead = true;
+      audio.sfx.playerDeath();
+      audio.sfx.sigilStrokeHum(false);
       strokeCanvas.clear();
       deathOverlay.show(combat.waveNumber, combat.totalWaves);
       hud.showStatus('YOU FELL');
       if (document.pointerLockElement) document.exitPointerLock();
+    } else {
+      audio.sfx.playerHit();
     }
   };
 
@@ -103,6 +125,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     },
     combo(name: string) {
       hud.showCombo(name);
+      audio.sfx.combo(name);
       if (boss?.alive && boss.awakened) boss.breakShieldByCombo(name);
     },
     status(text: string) {
@@ -116,6 +139,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       onPlayerHit: applyPlayerDamage,
       onWaveStarted(wave, totalWaves, enemyCount) {
         hud.showWaveBanner(`Wave ${wave}`, `${enemyCount} enemies approach · ${wave} / ${totalWaves}`);
+        audio.sfx.waveStart();
       },
       onWaveCleared(wave, totalWaves) {
         const healed = dead ? 0 : healOnWaveClear(health);
@@ -125,6 +149,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
         } else {
           hud.showWaveBanner('All waves cleared', healText);
         }
+        audio.sfx.waveClear();
       },
       onAllWavesCleared() {
         boss.awaken();
@@ -132,6 +157,16 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       onShotAbsorbed(x, z) {
         postFx.pulseImpact(0.14);
         postFx.shockwave(x, 1.25, z, 0.22);
+        audio.sfx.shotAbsorbed(audio.spatial(x, z));
+      },
+      onEnemyHit(kind, x, z) {
+        audio.sfx.enemyHit(kind, audio.spatial(x, z));
+      },
+      onEnemyDeath(_kind, x, z) {
+        audio.sfx.enemyDeath(audio.spatial(x, z));
+      },
+      onSpitterShot(x, z) {
+        audio.sfx.spitterShoot(audio.spatial(x, z));
       },
     },
     {
@@ -155,12 +190,44 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     onStatus(text) {
       hud.showStatus(text);
     },
+    onAwaken() {
+      audio.sfx.bossAwaken(audio.spatial(boss.x, boss.z));
+    },
+    onShieldBounce() {
+      audio.sfx.bossShieldBounce(audio.spatial(boss.x, boss.z));
+    },
+    onShieldShatter() {
+      audio.sfx.bossShieldShatter(audio.spatial(boss.x, boss.z));
+    },
+    onShieldReform() {
+      audio.sfx.bossShieldReform(audio.spatial(boss.x, boss.z));
+    },
+    onAttackCast(attackName) {
+      const spatial = audio.spatial(boss.x, boss.z);
+      if (attackName === 'Crook of the Rift') {
+        audio.sfx.bossCastStaff(spatial);
+      } else if (attackName === 'Chorus of the Hollow') {
+        audio.sfx.bossCastSkulls(spatial);
+      } else if (attackName === 'Forbidden Passage') {
+        audio.sfx.bossCastCage(spatial);
+      } else if (attackName === 'Necrotic Eclipse') {
+        audio.sfx.bossBeamCharge(spatial);
+        clearBeamTimer();
+        beamSweepTimer = window.setTimeout(() => {
+          beamSweepTimer = null;
+          audio.sfx.bossBeamSweep(audio.spatial(boss.x, boss.z));
+        }, 1050);
+      }
+    },
     onPhase2Eclipse() {
       arena.userData.setBrazierMood?.('eclipse');
       sky.userData.setEclipse?.(true);
+      audio.sfx.bossPhase2Eclipse();
     },
     onDefeated() {
       won = true;
+      clearBeamTimer();
+      audio.sfx.bossVictory();
       victoryTimer = window.setTimeout(() => {
         if (!won) return;
         strokeCanvas.clear();
@@ -195,10 +262,32 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     onStatus(text) {
       hud.showStatus(text);
     },
+    onWakeArm() {
+      audio.sfx.astralWakeArm();
+    },
+    onWakePop(x, z) {
+      audio.sfx.astralWakePop(audio.spatial(x, z));
+    },
+    onAegisPulse(parriedCount) {
+      audio.sfx.aegisPulse(parriedCount);
+    },
   });
 
   const makeSpellSystem = (): SpellSystem => {
-    const sys = new SpellSystem(scene, combat.enemies, feedback, Math.min(window.devicePixelRatio || 1, 2));
+    const sys = new SpellSystem(
+      scene,
+      combat.enemies,
+      feedback,
+      Math.min(window.devicePixelRatio || 1, 2),
+      {
+        cast: (key) => audio.sfx.spellCast(key),
+        impact: (key, x, z) => audio.sfx.spellImpact(key, audio.spatial(x, z)),
+        freeze: (x, z) => audio.sfx.timeFreeze(audio.spatial(x, z)),
+        stormHit: (x, z) => audio.sfx.stormHit(audio.spatial(x, z)),
+        arcFire: (empowered) => audio.sfx.arcFire(empowered),
+        arcHit: (empowered, x, z) => audio.sfx.arcHit(empowered, audio.spatial(x, z)),
+      },
+    );
     sys.setBoss(boss);
     return sys;
   };
@@ -212,9 +301,12 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       window.clearTimeout(victoryTimer);
       victoryTimer = null;
     }
+    clearBeamTimer();
     dead = false;
     won = false;
     deathOverlay.hide();
+    audio.reset();
+    stepAccumulator = 0;
     Object.assign(player, createPlayerState());
     health = createPlayerHealth();
     cameraRig.reset();
@@ -239,11 +331,13 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
   const loop = new Loop((dt: number, elapsed: number) => {
     const { dx, dy } = input.consumeMouseDelta();
     if (input.locked) cameraRig.addLook(dx, dy);
+    audio.updateListener(player.x, player.z, cameraRig.yaw);
 
     const active = input.locked && !dead && !won;
     if (active && runPending) {
       runPending = false;
       started = true;
+      audio.unlock();
       combat.begin();
     }
 
@@ -269,7 +363,18 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       const dashed = updatePlayer(player, { x: moveX, z: moveZ, dash }, worldDt);
       if (dashed) {
         cameraRig.kick();
+        audio.sfx.dash();
         arcaneTricks.spawnDashWake(preX, preZ, player.dashDirX, player.dashDirZ);
+      }
+      const speed = Math.hypot(player.vx, player.vz);
+      if (player.dashTime > 0 || speed < 0.6) {
+        stepAccumulator = 0;
+      } else {
+        stepAccumulator += speed * worldDt;
+        if (stepAccumulator >= 2.15) {
+          stepAccumulator %= 2.15;
+          audio.sfx.footstep();
+        }
       }
       if (boss.alive) {
         const bdx = player.x - boss.x;
@@ -303,6 +408,8 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     );
 
     if (drawing && !wasDrawing) {
+      audio.sfx.sigilSlowEnter();
+      audio.sfx.sigilStrokeHum(true);
       stroke.start(window.innerWidth / 2, window.innerHeight / 2);
       preview = null;
       previewTimer = 0;
@@ -320,6 +427,8 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       const label = previewSpell ? previewSpell.name : '';
       strokeCanvas.draw(stroke.points, color, label, elapsed);
     } else if (wasDrawing) {
+      audio.sfx.sigilSlowExit();
+      audio.sfx.sigilStrokeHum(false);
       if (active) {
         const points = stroke.snapshot();
         const match = recognizeStroke(points);
@@ -330,6 +439,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
           }
           strokeCanvas.end(points, spell.accent);
         } else {
+          audio.sfx.sigilFizzle();
           strokeCanvas.end(points, '#ff8a8a');
           hud.showStatus('FIZZLE');
         }
@@ -368,6 +478,15 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       arcaneTricks.update(worldDt, elapsed);
     }
     boss.update(dead ? 0 : active || won ? worldDt : dt * 0.2, elapsed, player, spellSystem.getSingularityPullZones());
+    const mood: AmbienceMood =
+      !started || dead || won
+        ? 'menu'
+        : boss.awakened && boss.alive
+          ? boss.phase2
+            ? 'eclipse'
+            : 'boss'
+          : 'combat';
+    audio.setMood(mood);
     arena.userData.update?.(elapsed);
     sky.userData.update?.(elapsed);
     playerView.sync(player, dead ? 0 : active ? worldDt : dt, elapsed);
