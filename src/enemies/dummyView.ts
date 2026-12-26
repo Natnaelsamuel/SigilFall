@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
 import type { DummyState } from './dummy';
+import { loadHarvestmanAsset, spawnHarvestmanInstance, type HarvestmanInstance } from './glbDummy';
 
 export interface DummyView {
   group: THREE.Group;
@@ -157,6 +158,29 @@ export function createDummyView(dummy: DummyState): DummyView {
   const toBar = new THREE.Vector3();
   const forward = new THREE.Vector3();
 
+  let harvestman: HarvestmanInstance | null = null;
+  let wasAlive = dummy.alive;
+  let prevHitFlash = dummy.hitFlash;
+  let hitAnimTimer = 0;
+
+  if (typeof window !== 'undefined' && typeof fetch === 'function') {
+    loadHarvestmanAsset()
+      .then((gltf) => {
+        harvestman = spawnHarvestmanInstance(gltf, dummy.id);
+        // Hide procedural fallback sticks and swap in the rigged Harvestman.
+        for (const child of figure.children) child.visible = false;
+        figure.add(harvestman.root);
+        // Keep the subtle targeting aura ring grounded at the monster's feet.
+        aura.visible = true;
+        aura.position.y = 0.04;
+        aura.scale.setScalar(1.32);
+        barGroup.position.y = 3.25;
+      })
+      .catch((err) => {
+        console.warn('Could not load harvestman.glb, keeping fallback dummy:', err);
+      });
+  }
+
   return {
     group,
     update(
@@ -170,44 +194,95 @@ export function createDummyView(dummy: DummyState): DummyView {
       const flash = state.hitFlash > 0 ? state.hitFlash / CONFIG.training.dummyHitFlash : 0;
       const push = flash * 0.28;
       group.position.set(state.x + state.hitDirX * push, state.liftY, state.z + state.hitDirZ * push);
-      tilt.rotation.x = THREE.MathUtils.damp(tilt.rotation.x, state.hitDirZ * flash * 0.32, 14, step);
-      tilt.rotation.z = THREE.MathUtils.damp(tilt.rotation.z, -state.hitDirX * flash * 0.32, 14, step);
-
-      const targetScale = state.alive ? 1 : 0.001;
-      const scale = THREE.MathUtils.damp(figure.scale.x, targetScale, state.alive ? 10 : 14, step);
-      figure.scale.setScalar(Math.max(0.001, scale));
-      figure.position.y = THREE.MathUtils.damp(figure.position.y, state.alive ? 0 : -0.5, 12, step);
-      if (!state.alive) figure.rotation.y += step * 5;
-      else if (state.liftY > 0.05) figure.rotation.y += step * 4.2;
-      else figure.rotation.y = THREE.MathUtils.damp(figure.rotation.y, 0, 16, step);
+      tilt.rotation.x = THREE.MathUtils.damp(tilt.rotation.x, state.hitDirZ * flash * 0.28, 14, step);
+      tilt.rotation.z = THREE.MathUtils.damp(tilt.rotation.z, -state.hitDirX * flash * 0.28, 14, step);
 
       tint.setHex(state.hitTint);
-      bodyMat.emissive.copy(tint);
-      bodyMat.emissiveIntensity = flash * 2.4;
-      headMat.emissive.copy(tint);
-      headMat.emissiveIntensity = flash * 2.1;
-      runeMat.emissive.copy(tint);
-      runeMat.emissiveIntensity = 1.2 + 0.5 * Math.sin(elapsed * 3) + flash * 3.5;
-      runeMat.color.setHex(0xbfefff).lerp(tint, flash * 0.65);
-      ringMat.color.setHex(0x8fe6ff).lerp(tint, flash);
-      ringMat.opacity = 0.42 + 0.14 * Math.sin(elapsed * 2.5) + flash * 0.3;
 
-      aura.rotation.z = elapsed * 0.8;
-      aura.position.y = 1.5 + Math.sin(elapsed * 1.8) * 0.05;
-      orbiters.forEach((orbiter, i) => {
-        const angle = elapsed * 1.6 + (i * Math.PI * 2) / 3;
-        orbiter.position.set(
-          Math.cos(angle) * 0.66,
-          1.5 + Math.sin(elapsed * 1.8 + i) * 0.06,
-          Math.sin(angle) * 0.66,
-        );
-        orbiter.rotation.set(elapsed * 3, elapsed * 2, elapsed);
-        orbiter.scale.setScalar(state.alive ? 1 : 0.001);
-      });
+      if (harvestman) {
+        const justHit = state.hitFlash > prevHitFlash + 0.01;
+        prevHitFlash = state.hitFlash;
+
+        if (!state.alive) {
+          if (wasAlive) {
+            wasAlive = false;
+            hitAnimTimer = 0;
+            harvestman.play('Death', 0.08, true);
+          }
+          // Sink gently only near the very end before respawn.
+          const sink = state.respawnTimer < 0.65 ? (0.65 - state.respawnTimer) / 0.65 : 0;
+          figure.position.y = -sink * 1.4;
+          figure.scale.setScalar(Math.max(0.001, 1 - sink * 0.35));
+        } else {
+          if (!wasAlive) {
+            wasAlive = true;
+            harvestman.play('Idle', 0.22, true);
+          }
+          figure.position.y = THREE.MathUtils.damp(figure.position.y, 0, 12, step);
+          figure.scale.setScalar(THREE.MathUtils.damp(figure.scale.x, 1, 10, step));
+
+          if (state.liftY > 0.15) {
+            figure.rotation.y += step * 2.2;
+            harvestman.play('Lift', 0.12);
+          } else {
+            figure.rotation.y = THREE.MathUtils.damp(figure.rotation.y, 0, 12, step);
+            if (justHit) {
+              hitAnimTimer = 0.45;
+              harvestman.play('Hit', 0.06, true);
+            } else if (hitAnimTimer > 0) {
+              hitAnimTimer = Math.max(0, hitAnimTimer - step);
+              if (hitAnimTimer <= 0) harvestman.play('Idle', 0.18);
+            } else {
+              harvestman.play('Idle', 0.2);
+            }
+          }
+        }
+
+        if (harvestman.material) {
+          harvestman.material.emissive.copy(tint);
+          harvestman.material.emissiveIntensity = flash * 1.85;
+        }
+        ringMat.color.setHex(0x8fe6ff).lerp(tint, flash);
+        ringMat.opacity = 0.28 + 0.1 * Math.sin(elapsed * 2.5) + flash * 0.3;
+        aura.rotation.z = elapsed * 0.65;
+        harvestman.update(step);
+      } else {
+        const targetScale = state.alive ? 1 : 0.001;
+        const scale = THREE.MathUtils.damp(figure.scale.x, targetScale, state.alive ? 10 : 14, step);
+        figure.scale.setScalar(Math.max(0.001, scale));
+        figure.position.y = THREE.MathUtils.damp(figure.position.y, state.alive ? 0 : -0.5, 12, step);
+        if (!state.alive) figure.rotation.y += step * 5;
+        else if (state.liftY > 0.05) figure.rotation.y += step * 4.2;
+        else figure.rotation.y = THREE.MathUtils.damp(figure.rotation.y, 0, 16, step);
+
+        bodyMat.emissive.copy(tint);
+        bodyMat.emissiveIntensity = flash * 2.4;
+        headMat.emissive.copy(tint);
+        headMat.emissiveIntensity = flash * 2.1;
+        runeMat.emissive.copy(tint);
+        runeMat.emissiveIntensity = 1.2 + 0.5 * Math.sin(elapsed * 3) + flash * 3.5;
+        runeMat.color.setHex(0xbfefff).lerp(tint, flash * 0.65);
+        ringMat.color.setHex(0x8fe6ff).lerp(tint, flash);
+        ringMat.opacity = 0.42 + 0.14 * Math.sin(elapsed * 2.5) + flash * 0.3;
+
+        aura.rotation.z = elapsed * 0.8;
+        aura.position.y = 1.5 + Math.sin(elapsed * 1.8) * 0.05;
+        orbiters.forEach((orbiter, i) => {
+          const angle = elapsed * 1.6 + (i * Math.PI * 2) / 3;
+          orbiter.position.set(
+            Math.cos(angle) * 0.66,
+            1.5 + Math.sin(elapsed * 1.8 + i) * 0.06,
+            Math.sin(angle) * 0.66,
+          );
+          orbiter.rotation.set(elapsed * 3, elapsed * 2, elapsed);
+          orbiter.scale.setScalar(state.alive ? 1 : 0.001);
+        });
+      }
 
       barGroup.visible = false;
       if (state.alive && showBars) {
-        barWorld.set(state.x, 3.0, state.z);
+        const barY = harvestman ? 3.25 : 3.0;
+        barWorld.set(state.x, barY + state.liftY, state.z);
         camera.getWorldDirection(forward);
         toBar.copy(barWorld).sub(camera.position);
         if (toBar.dot(forward) > 0.25) {
