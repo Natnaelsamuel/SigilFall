@@ -106,31 +106,34 @@ export function startModel(renderer: THREE.WebGLRenderer, perf: PerfOverlay): vo
   requireElement('#lab-ui').classList.add('hidden');
   requireElement('#model-ui').classList.remove('hidden');
 
-  const b = rig.bones;
-  const pairs: Array<[THREE.Object3D, THREE.Object3D]> = [
-    [b.hips, b.spine],
-    [b.spine, b.chest],
-    [b.chest, b.neck],
-    [b.neck, b.head],
-    [b.chest, b.shoulderL],
-    [b.shoulderL, b.elbowL],
-    [b.elbowL, b.handL],
-    [b.chest, b.shoulderR],
-    [b.shoulderR, b.elbowR],
-    [b.elbowR, b.handR],
-    [b.hips, b.thighL],
-    [b.thighL, b.kneeL],
-    [b.kneeL, b.footL],
-    [b.hips, b.thighR],
-    [b.thighR, b.kneeR],
-    [b.kneeR, b.footR],
-  ];
-  const joints = Array.from(new Set(pairs.flat()));
+  const getPairs = (): Array<[THREE.Object3D, THREE.Object3D]> => {
+    const b = rig.bones;
+    return [
+      [b.hips, b.spine],
+      [b.spine, b.chest],
+      [b.chest, b.neck],
+      [b.neck, b.head],
+      [b.chest, b.shoulderL],
+      [b.shoulderL, b.elbowL],
+      [b.elbowL, b.handL],
+      [b.chest, b.shoulderR],
+      [b.shoulderR, b.elbowR],
+      [b.elbowR, b.handR],
+      [b.hips, b.thighL],
+      [b.thighL, b.kneeL],
+      [b.kneeL, b.footL],
+      [b.hips, b.thighR],
+      [b.thighR, b.kneeR],
+      [b.kneeR, b.footR],
+    ];
+  };
+  const pairCount = getPairs().length;
+  const jointCount = Array.from(new Set(getPairs().flat())).length;
 
   const lineGeometry = new THREE.BufferGeometry();
   lineGeometry.setAttribute(
     'position',
-    new THREE.BufferAttribute(new Float32Array(pairs.length * 2 * 3), 3).setUsage(
+    new THREE.BufferAttribute(new Float32Array(pairCount * 2 * 3), 3).setUsage(
       THREE.DynamicDrawUsage,
     ),
   );
@@ -151,7 +154,7 @@ export function startModel(renderer: THREE.WebGLRenderer, perf: PerfOverlay): vo
   const pointGeometry = new THREE.BufferGeometry();
   pointGeometry.setAttribute(
     'position',
-    new THREE.BufferAttribute(new Float32Array(joints.length * 3), 3).setUsage(
+    new THREE.BufferAttribute(new Float32Array(jointCount * 3), 3).setUsage(
       THREE.DynamicDrawUsage,
     ),
   );
@@ -173,6 +176,8 @@ export function startModel(renderer: THREE.WebGLRenderer, perf: PerfOverlay): vo
   const world = new THREE.Vector3();
   const updateSkeleton = (): void => {
     rig.root.updateMatrixWorld(true);
+    const pairs = getPairs();
+    const joints = Array.from(new Set(pairs.flat()));
     const linePos = lineGeometry.getAttribute('position') as THREE.BufferAttribute;
     pairs.forEach(([from, to], index) => {
       from.getWorldPosition(world);
