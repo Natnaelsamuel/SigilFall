@@ -40,6 +40,16 @@ export class ThirdPersonCamera {
     this.shake = Math.max(this.shake, amount);
   }
 
+  reset(): void {
+    this.yaw = 0;
+    this.targetYaw = 0;
+    this.pitch = CONFIG.camera.startPitch;
+    this.targetPitch = CONFIG.camera.startPitch;
+    this.followInitialized = false;
+    this.fovKick = 0;
+    this.shake = 0;
+  }
+
   update(dt: number, px: number, pz: number): void {
     const c = CONFIG.camera;
     const step = Math.min(Math.max(0, dt), 0.1);

@@ -1,5 +1,6 @@
 import { CONFIG } from '../config';
-import { damageDummy, type DummyState } from '../enemies/dummy';
+import { damageEnemy, type DamageStatus } from '../enemies/enemy';
+import type { DummyState } from '../enemies/dummy';
 
 export interface Point2 {
   x: number;
@@ -32,10 +33,11 @@ export function damageArea(
   fromX: number,
   fromZ: number,
   tint: number,
+  status?: DamageStatus,
 ): number {
   let total = 0;
   for (const dummy of targetsInRadius(dummies, x, z, radius)) {
-    total += damageDummy(dummy, amount, fromX, fromZ, tint);
+    total += damageEnemy(dummy, amount, fromX, fromZ, tint, status);
   }
   return total;
 }

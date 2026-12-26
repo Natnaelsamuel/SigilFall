@@ -30,7 +30,17 @@ export interface HarvestmanInstance {
   update(dt: number): void;
 }
 
-export function spawnHarvestmanInstance(gltf: GLTF, seedIndex = 0): HarvestmanInstance {
+export interface HarvestmanSpawnOptions {
+  tint?: number;
+  emissive?: number;
+  emissiveIntensity?: number;
+}
+
+export function spawnHarvestmanInstance(
+  gltf: GLTF,
+  seedIndex = 0,
+  options: HarvestmanSpawnOptions = {},
+): HarvestmanInstance {
   const root = cloneSkinned(gltf.scene);
   let ownedMat: THREE.MeshStandardMaterial | null = null;
 
@@ -49,6 +59,15 @@ export function spawnHarvestmanInstance(gltf: GLTF, seedIndex = 0): HarvestmanIn
       mesh.material = ownedMat;
     }
   });
+
+  const mat = ownedMat as THREE.MeshStandardMaterial | null;
+  if (mat) {
+    if (options.tint !== undefined) mat.color.multiply(new THREE.Color(options.tint));
+    if (options.emissive !== undefined) {
+      mat.emissive.setHex(options.emissive);
+      mat.emissiveIntensity = options.emissiveIntensity ?? 0.35;
+    }
+  }
 
   const mixer = new THREE.AnimationMixer(root);
   const actions = new Map<string, THREE.AnimationAction>();

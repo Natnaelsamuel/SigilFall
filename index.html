@@ -106,7 +106,18 @@
     <div id="hud" class="hidden">
       <canvas id="stroke-canvas"></canvas>
       <div id="slow-vignette" class="slow-vignette"></div>
+      <div id="hurt-vignette" class="hurt-vignette"></div>
       <div id="slow-indicator" class="slow-indicator">Time slowed · 25%</div>
+      <div class="player-vitals">
+        <span class="vitals-label">Vitality</span>
+        <div class="health-track"><div id="player-health-fill" class="health-fill"></div></div>
+        <span id="player-health-text" class="health-text">100 / 100</span>
+      </div>
+      <div id="wave-counter" class="wave-counter"></div>
+      <div id="wave-banner" class="wave-banner">
+        <span id="wave-banner-title" class="wave-banner-title"></span>
+        <span id="wave-banner-sub" class="wave-banner-sub"></span>
+      </div>
       <div id="combo-banner" class="combo-banner"></div>
       <div class="reticle"></div>
       <div id="cast-status" class="cast-status"></div>
@@ -115,6 +126,15 @@
       <div class="dash-meter">
         <span class="dash-label">Dash</span>
         <div class="dash-track"><div class="dash-fill"></div></div>
+      </div>
+    </div>
+    <div id="death-overlay" class="hidden">
+      <div class="death-frame">
+        <p class="death-kicker">The sanctuary claims another</p>
+        <h2 class="death-title">You Fell</h2>
+        <p id="death-wave" class="death-sub">Fell on Wave 1 of 5</p>
+        <button id="restart-button" class="death-button" type="button">Rise Again</button>
+        <p class="death-hint">Press <b>R</b> or click to restart instantly</p>
       </div>
     </div>
     <div id="lab-ui" class="hidden">

@@ -1,6 +1,6 @@
 import { CONFIG } from '../config';
 import type { PlayerState } from '../core/movement';
-import { damageDummy } from '../enemies/dummy';
+import { damageEnemy } from '../enemies/enemy';
 import { easeInCubic, easeOutCubic, segment } from '../fx/easing';
 import type { ActiveCast, CastRuntime } from './castState';
 import { clampArena, freezeTargets, targetsInRadius } from './rules';
@@ -106,7 +106,11 @@ function processTimeFracture(cast: ActiveCast, runtime: CastRuntime): void {
     if (!dummy || !dummy.alive) continue;
     const stored = cast.storedDamage.get(id) ?? 0;
     if (stored > 0) {
-      damageDummy(dummy, stored * cfg.storedMultiplier, cast.x, cast.z, cast.spell.tint);
+      damageEnemy(dummy, stored * cfg.storedMultiplier, cast.x, cast.z, cast.spell.tint, {
+        lifted: false,
+        grabbed: false,
+        timeFrozen: true,
+      });
     }
   }
   cast.frozenIds = [];

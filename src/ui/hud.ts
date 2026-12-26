@@ -17,6 +17,13 @@ interface SlotRefs {
 
 export interface HudState {
   locked: boolean;
+  started: boolean;
+  dead: boolean;
+  health: number;
+  maxHealth: number;
+  wave: number;
+  totalWaves: number;
+  remaining: number;
   dashCooldown: number;
   dashMax: number;
   cooldowns: CooldownMap;
@@ -33,6 +40,13 @@ export class Hud {
   private readonly slowIndicator: HTMLElement;
   private readonly comboBanner: HTMLElement;
   private readonly statusEl: HTMLElement;
+  private readonly healthFill: HTMLElement;
+  private readonly healthText: HTMLElement;
+  private readonly waveCounter: HTMLElement;
+  private readonly waveBanner: HTMLElement;
+  private readonly waveBannerTitle: HTMLElement;
+  private readonly waveBannerSub: HTMLElement;
+  private readonly hurtVignette: HTMLElement;
   private readonly slots: SlotRefs[] = [];
   private statusTimer = 0;
 
@@ -45,6 +59,13 @@ export class Hud {
     this.slowIndicator = requireElement('#slow-indicator');
     this.comboBanner = requireElement('#combo-banner');
     this.statusEl = requireElement('#cast-status');
+    this.healthFill = requireElement('#player-health-fill');
+    this.healthText = requireElement('#player-health-text');
+    this.waveCounter = requireElement('#wave-counter');
+    this.waveBanner = requireElement('#wave-banner');
+    this.waveBannerTitle = requireElement('#wave-banner-title');
+    this.waveBannerSub = requireElement('#wave-banner-sub');
+    this.hurtVignette = requireElement('#hurt-vignette');
     const bar = requireElement('#spell-bar');
     for (const spell of SPELLS) {
       const root = document.createElement('div');
@@ -65,8 +86,22 @@ export class Hud {
   }
 
   update(state: HudState): void {
-    this.overlay.classList.toggle('hidden', state.locked);
-    this.hud.classList.toggle('hidden', !state.locked);
+    this.overlay.classList.toggle('hidden', state.started || state.locked || state.dead);
+    this.hud.classList.toggle('hidden', !state.started || !state.locked || state.dead);
+
+    const healthRatio = state.maxHealth > 0 ? state.health / state.maxHealth : 0;
+    const clampedHealth = Math.max(0, Math.min(1, healthRatio));
+    this.healthFill.style.transform = `scaleX(${clampedHealth.toFixed(3)})`;
+    this.healthFill.classList.toggle('low', clampedHealth < 0.35);
+    this.healthText.textContent = `${Math.max(0, Math.ceil(state.health))} / ${Math.ceil(state.maxHealth)}`;
+
+    const waveSuffix =
+      state.remaining > 0
+        ? `${state.remaining} remaining`
+        : state.wave >= state.totalWaves
+          ? 'complete'
+          : 'cleared';
+    this.waveCounter.textContent = `Wave ${state.wave} / ${state.totalWaves} · ${waveSuffix}`;
 
     const ready = state.dashCooldown <= 0;
     const ratio = ready ? 1 : 1 - state.dashCooldown / state.dashMax;
@@ -95,6 +130,20 @@ export class Hud {
     this.comboBanner.classList.remove('show');
     void this.comboBanner.offsetWidth;
     this.comboBanner.classList.add('show');
+  }
+
+  showWaveBanner(title: string, subtitle = ''): void {
+    this.waveBannerTitle.textContent = title;
+    this.waveBannerSub.textContent = subtitle;
+    this.waveBanner.classList.remove('show');
+    void this.waveBanner.offsetWidth;
+    this.waveBanner.classList.add('show');
+  }
+
+  flashHurt(): void {
+    this.hurtVignette.classList.remove('show');
+    void this.hurtVignette.offsetWidth;
+    this.hurtVignette.classList.add('show');
   }
 
   showStatus(text: string): void {

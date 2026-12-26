@@ -1,0 +1,167 @@
+import * as THREE from 'three';
+import { CONFIG } from '../config';
+import type { PlayerState } from '../core/movement';
+import { updateEnemies } from './ai';
+import { createEnemy, type EnemyKind, type EnemyState } from './enemy';
+import { EnemyShotPool, type ShotPullZone } from './enemyShots';
+import { EnemyShotView } from './enemyShotView';
+import { createEnemyView, type EnemyView } from './enemyView';
+import { loadHarvestmanAsset } from './glbDummy';
+import { WaveManager, waveSpawnPoint, type WaveEvents, type WaveSnapshot } from './waves';
+
+export interface CombatStatusProvider {
+  isFrozen(enemy: EnemyState): boolean;
+  isGrabbed(enemy: EnemyState): boolean;
+  pullZones(): readonly ShotPullZone[];
+}
+
+export interface CombatCallbacks {
+  onPlayerHit(damage: number, sourceX: number, sourceZ: number): void;
+  onWaveStarted(wave: number, totalWaves: number, enemyCount: number): void;
+  onWaveCleared(wave: number, totalWaves: number): void;
+  onAllWavesCleared(): void;
+  onShotAbsorbed(x: number, z: number): void;
+}
+
+export class CombatField {
+  readonly enemies: EnemyState[] = [];
+  readonly waves = new WaveManager();
+  private readonly shots = new EnemyShotPool();
+  private readonly shotView: EnemyShotView;
+  private readonly views = new Map<number, EnemyView>();
+  private readonly waveEvents: WaveEvents;
+  private nextId = 1;
+  private spawnIndex = 0;
+
+  constructor(
+    private readonly scene: THREE.Scene,
+    private readonly callbacks: CombatCallbacks,
+    private readonly status: CombatStatusProvider,
+  ) {
+    this.shotView = new EnemyShotView(scene);
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      loadHarvestmanAsset().catch(() => undefined);
+    }
+    this.waveEvents = {
+      onBanner: (wave, totalWaves, enemyCount) =>
+        this.callbacks.onWaveStarted(wave, totalWaves, enemyCount),
+      onSpawn: (kind) => this.spawnEnemy(kind),
+      onCleared: (wave, totalWaves) => this.callbacks.onWaveCleared(wave, totalWaves),
+      onComplete: () => this.callbacks.onAllWavesCleared(),
+    };
+  }
+
+  get waveNumber(): number {
+    return Math.max(1, this.waves.wave);
+  }
+
+  get totalWaves(): number {
+    return this.waves.totalWaves;
+  }
+
+  snapshot(): WaveSnapshot {
+    return this.waves.snapshot();
+  }
+
+  begin(): void {
+    this.waves.start(this.waveEvents);
+  }
+
+  reset(): void {
+    for (const view of this.views.values()) {
+      this.scene.remove(view.group);
+      view.dispose();
+    }
+    this.views.clear();
+    this.enemies.length = 0;
+    this.shots.reset();
+    this.shotView.reset();
+    this.waves.reset();
+    this.nextId = 1;
+    this.spawnIndex = 0;
+  }
+
+  dispose(): void {
+    this.reset();
+    this.shotView.dispose();
+  }
+
+  update(
+    dt: number,
+    elapsed: number,
+    player: PlayerState,
+    camera: THREE.Camera,
+    showBars = true,
+  ): void {
+    const step = Math.max(0, dt);
+    this.waves.update(step, () => this.countAlive(), this.waveEvents);
+
+    const disabled = new Set<number>();
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      if (enemy.grabbed || this.status.isFrozen(enemy) || this.status.isGrabbed(enemy)) {
+        disabled.add(enemy.id);
+      }
+    }
+
+    updateEnemies(
+      this.enemies,
+      player.x,
+      player.z,
+      step,
+      {
+        onPlayerHit: (damage, source) => this.callbacks.onPlayerHit(damage, source.x, source.z),
+        onSpitterShot: (shot) =>
+          this.shots.spawn(shot.x, shot.z, shot.dirX, shot.dirZ, shot.damage, shot.sourceId),
+      },
+      disabled,
+    );
+
+    this.shots.update(
+      step,
+      {
+        playerX: player.x,
+        playerZ: player.z,
+        playerRadius: CONFIG.player.hitRadius,
+        pullZones: this.status.pullZones(),
+      },
+      {
+        onPlayerHit: (damage, shot) => this.callbacks.onPlayerHit(damage, shot.x, shot.z),
+        onAbsorbed: (shot) => this.callbacks.onShotAbsorbed(shot.x, shot.z),
+      },
+    );
+
+    for (const enemy of this.enemies) {
+      this.views.get(enemy.id)?.update(enemy, step, elapsed, camera, showBars);
+    }
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const enemy = this.enemies[i];
+      if (enemy.alive || enemy.deadTimer > 0) continue;
+      const view = this.views.get(enemy.id);
+      if (view) {
+        this.scene.remove(view.group);
+        view.dispose();
+        this.views.delete(enemy.id);
+      }
+      this.enemies.splice(i, 1);
+    }
+
+    this.shotView.sync(this.shots.shots, elapsed);
+  }
+
+  private countAlive(): number {
+    let count = 0;
+    for (const enemy of this.enemies) if (enemy.alive) count++;
+    return count;
+  }
+
+  private spawnEnemy(kind: EnemyKind): void {
+    const point = waveSpawnPoint(this.spawnIndex++);
+    const enemy = createEnemy(kind, this.nextId++, point.x, point.z);
+    this.enemies.push(enemy);
+    const view = createEnemyView(enemy);
+    this.views.set(enemy.id, view);
+    this.scene.add(view.group);
+  }
+}

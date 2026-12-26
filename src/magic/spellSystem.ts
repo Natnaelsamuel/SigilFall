@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
 import type { PlayerState } from '../core/movement';
-import { damageDummy, type DummyState } from '../enemies/dummy';
+import { damageEnemy } from '../enemies/enemy';
+import type { ShotPullZone } from '../enemies/enemyShots';
+import type { DummyState } from '../enemies/dummy';
 import type { LabEffectContext, LabEffectHandle } from '../fx/lab/labTypes';
 import { directionTo } from './aim';
 import { ArcSystem } from './arcSystem';
@@ -155,6 +157,42 @@ export class SpellSystem implements CastRuntime {
     );
   }
 
+  isGrabbed(dummy: DummyState): boolean {
+    const grace = CONFIG.magic.titanHand.grabGrace;
+    return this.casts.some(
+      (cast) =>
+        cast.key === 'titanHand' &&
+        cast.titanTarget === dummy &&
+        cast.time < CONFIG.magic.titanHand.slamTime + grace,
+    );
+  }
+
+  getSingularityPullZones(): ShotPullZone[] {
+    const cfg = CONFIG.magic.singularity;
+    const zones: ShotPullZone[] = [];
+    for (const cast of this.casts) {
+      if (cast.key !== 'singularity' || cast.supernova) continue;
+      if (cast.time >= cfg.pullStart && cast.time < cfg.burstTime) {
+        zones.push({
+          x: cast.x,
+          z: cast.z,
+          radius: cfg.pullRadius,
+          absorbRadius: cfg.shotAbsorbRadius,
+          pullSpeed: cfg.shotPullSpeed,
+        });
+      } else if (cast.time >= cfg.burstTime && cast.time < cfg.burstTime + cfg.shotBurstWindow) {
+        zones.push({
+          x: cast.x,
+          z: cast.z,
+          radius: cfg.burstRadius,
+          absorbRadius: cfg.burstRadius,
+          pullSpeed: 0,
+        });
+      }
+    }
+    return zones;
+  }
+
   dealDamage(dummy: DummyState, amount: number, fromX: number, fromZ: number, tint: number): number {
     if (!dummy.alive || amount <= 0) return 0;
     for (const cast of this.casts) {
@@ -165,7 +203,21 @@ export class SpellSystem implements CastRuntime {
       dummy.hitTint = tint;
       return 0;
     }
-    return damageDummy(dummy, amount, fromX, fromZ, tint);
+    return damageEnemy(dummy, amount, fromX, fromZ, tint, {
+      lifted: dummy.liftY > 0.05 || this.isLiftedByCast(dummy),
+      grabbed: this.isGrabbed(dummy),
+      timeFrozen: false,
+    });
+  }
+
+  private isLiftedByCast(dummy: DummyState): boolean {
+    const liftStart = CONFIG.magic.skybreak.liftStart;
+    return this.casts.some(
+      (cast) =>
+        cast.key === 'skybreak' &&
+        cast.time >= liftStart &&
+        cast.liftedIds.includes(dummy.id),
+    );
   }
 
   addTransient(handle: LabEffectHandle, duration: number, x: number, z: number): void {
