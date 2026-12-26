@@ -55,15 +55,13 @@ export class PostFx {
 
     this.highComposer.addPass(new EffectPass(camera, bloom, vignette, this.chromatic));
     this.highComposer.addPass(new EffectPass(camera, this.shockWave));
-    this.highComposer.addPass(new EffectPass(camera, toneMapping));
-    this.highComposer.addPass(new EffectPass(camera, new SMAAEffect()));
+    this.highComposer.addPass(new EffectPass(camera, toneMapping, new SMAAEffect()));
 
     this.lowComposer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
     this.lowComposer.addPass(new RenderPass(scene, camera));
     this.lowComposer.addPass(
-      new EffectPass(camera, new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC })),
+      new EffectPass(camera, new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new SMAAEffect()),
     );
-    this.lowComposer.addPass(new EffectPass(camera, new SMAAEffect()));
   }
 
   setQuality(quality: GraphicsQuality): void {

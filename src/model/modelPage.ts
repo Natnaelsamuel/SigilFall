@@ -19,7 +19,8 @@ function requireElement<T extends HTMLElement>(selector: string): T {
 export function startModel(renderer: THREE.WebGLRenderer, perf: PerfOverlay): void {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x081120, 10, 42);
-  scene.add(createSky());
+  const sky = createSky();
+  scene.add(sky);
 
   const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 320);
   camera.position.set(0, 1.42, 4.15);
@@ -318,6 +319,7 @@ export function startModel(renderer: THREE.WebGLRenderer, perf: PerfOverlay): vo
     rig.root.updateMatrixWorld(true);
     if (skeletonVisible) updateSkeleton();
     ringMat.emissiveIntensity = 2.2 + Math.sin(elapsed * 1.6) * 0.35;
+    sky.userData.update?.(elapsed);
     postFx.render(dt);
     perf.update();
   });

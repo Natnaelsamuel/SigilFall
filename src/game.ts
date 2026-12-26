@@ -25,9 +25,11 @@ import { StrokeCanvas } from './ui/strokeCanvas';
 export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): void {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(CONFIG.world.fogColor, CONFIG.world.fogNear, CONFIG.world.fogFar);
-  scene.add(createSky());
-  scene.add(createArena());
-  createLighting(scene);
+  const sky = createSky();
+  const arena = createArena();
+  scene.add(sky);
+  scene.add(arena);
+  createLighting(scene, renderer);
 
   const camera = new THREE.PerspectiveCamera(
     CONFIG.camera.fov,
@@ -169,6 +171,8 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     wasDrawing = drawing;
 
     spellSystem.update(worldDt, elapsed, player);
+    arena.userData.update?.(elapsed);
+    sky.userData.update?.(elapsed);
     playerView.sync(player, worldDt, elapsed);
     dummyField.update(worldDt, elapsed, camera, input.locked);
     strokeCanvas.update(dt, elapsed);
