@@ -62,8 +62,20 @@ export class Input {
 
   requestLock(): void {
     if (this.locked) return;
-    const result = this.element.requestPointerLock() as unknown as Promise<void> | undefined;
-    if (result && typeof result.catch === 'function') result.catch(() => undefined);
+    try {
+      const result = this.element.requestPointerLock({
+        unadjustedMovement: true,
+      } as PointerLockOptions) as unknown as Promise<void> | undefined;
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => {
+          const fallback = this.element.requestPointerLock() as unknown as Promise<void> | undefined;
+          if (fallback && typeof fallback.catch === 'function') fallback.catch(() => undefined);
+        });
+      }
+    } catch {
+      const fallback = this.element.requestPointerLock() as unknown as Promise<void> | undefined;
+      if (fallback && typeof fallback.catch === 'function') fallback.catch(() => undefined);
+    }
   }
 
   private onKeyDown = (event: KeyboardEvent): void => {
@@ -85,11 +97,15 @@ export class Input {
 
   private onMouseMove = (event: MouseEvent): void => {
     if (!this.locked) return;
-    this.dx += event.movementX;
-    this.dy += event.movementY;
+    const mx = event.movementX;
+    const my = event.movementY;
+    // Ignore rare Chromium pointer-lock edge-wrap spikes (> 220 px in one event)
+    if (Math.abs(mx) > 220 || Math.abs(my) > 220) return;
+    this.dx += mx;
+    this.dy += my;
     if (this.drawing) {
-      this.strokeDx += event.movementX;
-      this.strokeDy += event.movementY;
+      this.strokeDx += mx;
+      this.strokeDy += my;
     }
   };
 

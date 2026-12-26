@@ -17,6 +17,7 @@ Pipeline:
    Cast_TitanHand, Cast_TimeFracture, Cast_Skybreak.
 9. Export public/models/mage.glb and render preview poses to renders/wizard_*.png.
 """
+import math
 import os
 import bpy  # type: ignore[import-not-found]
 import bmesh  # type: ignore[import-not-found]
@@ -675,121 +676,115 @@ def build_scene():
                  "Cape_1": (0.10, 0, 0), "Cape_2": (0.06, 0, 0), "Scarf_1": (0.14, 0, 0.02), "Scarf_2": (0.09, 0, 0.03)}, (0, 0, 0.0))
     finalize_action(a_idle)
 
-    # 2. RUN (24 frames = 1.0s natural athletic 8-phase stride with auto-grounded feet
-    # and cape/scarf trailing strictly BACKWARD (+rx) behind the torso and legs!)
+    # 2. RUN (20 frames = 0.83s continuous biomechanical sprint cycle sampled EVERY frame
+    # from real human gait harmonics: double-peak knee flexion, ankle rocker, pelvic yaw+list,
+    # chest counter-twist, tightly tucked elbow drive, and lagged trailing cape/scarf!)
     a_run = make_action("Run")
+    RUN_FRAMES = 20
 
-    def build_run_pose(side, phase):
-        """side=+1 => L leg leads/stances, -1 => R leg leads/stances.
-        phase: 'contact' | 'down' | 'pass' | 'push'
+    def leg_curve(phi):
+        """Return (hip_x, knee_x, foot_x, toe_x) for athletic sprint phase phi in [0, 2*pi).
+        phi = 0 => front contact/drive, pi/2 => mid-stance, pi => push-off, 3*pi/2 => high swing tuck.
+        DOWN-pointing bone convention: -rx = swing FORWARD (-Y), +rx = swing BACK (+Y).
         """
-        s = side
-        # Base subtle athletic forward lean & counter-twist
-        if phase == "contact":
-            # Stance leg reaches ahead (heel-first), trail leg finishes toe-off
-            yaw = -0.10 * s
-            hip_l, knee_l, foot_l, toe_l = -0.50, 0.22, -0.14, 0.05
-            hip_r, knee_r, foot_r, toe_r =  0.38, 0.46,  0.32, -0.16
-            arm_l, elb_l =  0.44, -0.78
-            arm_r, elb_r = -0.48, -1.16
-            lean_s, lean_c = 0.10, 0.07
-            cape1, cape2, cape3 = 0.18, 0.10, 0.04
-            scarf1, scarf2, scarf3 = 0.22, 0.12, 0.06
-            clearance = 0.0
-        elif phase == "down":
-            # Weight absorbs onto stance leg, knee flexes, trail leg lifts to tuck
-            yaw = -0.06 * s
-            hip_l, knee_l, foot_l, toe_l = -0.28, 0.46,  0.04, 0.0
-            hip_r, knee_r, foot_r, toe_r =  0.22, 0.98,  0.38, -0.10
-            arm_l, elb_l =  0.26, -0.88
-            arm_r, elb_r = -0.30, -1.10
-            lean_s, lean_c = 0.12, 0.08
-            cape1, cape2, cape3 = 0.23, 0.13, 0.06
-            scarf1, scarf2, scarf3 = 0.28, 0.15, 0.07
-            clearance = 0.0
-        elif phase == "pass":
-            # Stance leg straightens beneath hips, swing knee drives forward past mid-line
-            yaw = 0.0
-            hip_l, knee_l, foot_l, toe_l =  0.04, 0.18,  0.06, 0.0
-            hip_r, knee_r, foot_r, toe_r = -0.24, 1.04,  0.26, 0.0
-            arm_l, elb_l = -0.04, -0.96
-            arm_r, elb_r =  0.04, -0.96
-            lean_s, lean_c = 0.10, 0.06
-            cape1, cape2, cape3 = 0.20, 0.12, 0.06
-            scarf1, scarf2, scarf3 = 0.26, 0.14, 0.07
-            clearance = 0.0
-        else:  # 'push' (brief toe-off propulsion, light lift)
-            yaw = 0.06 * s
-            hip_l, knee_l, foot_l, toe_l =  0.32, 0.16,  0.36, -0.18
-            hip_r, knee_r, foot_r, toe_r = -0.54, 0.54, -0.06,  0.05
-            arm_l, elb_l = -0.36, -1.14
-            arm_r, elb_r =  0.32, -0.82
-            lean_s, lean_c = 0.11, 0.07
-            cape1, cape2, cape3 = 0.25, 0.14, 0.08
-            scarf1, scarf2, scarf3 = 0.30, 0.16, 0.08
-            clearance = 0.025
+        c = math.cos(phi)
+        s = math.sin(phi)
+        # Wide confident sprint stride: -0.70 front drive to +0.55 back extension
+        hip = -0.62 * math.cos(phi - 0.10) - 0.08
+        # Soft absorb on landing (~0.36), high crisp heel recovery (~1.25) in swing
+        absorb = 0.24 * math.exp(-((math.sin((phi - 0.45) * 0.5)) ** 2) * 8.0)
+        swing_tuck = 1.08 * (0.5 - 0.5 * math.cos(phi - 4.15)) ** 2.0
+        knee = 0.16 + absorb + swing_tuck
+        # Dynamic ankle rocker (dorsiflex before contact, strong plantarflex at toe-off)
+        foot = -0.18 * c + 0.34 * max(0.0, -s) - 0.04
+        toe = -0.30 * math.exp(-((math.sin((phi - 2.95) * 0.5)) ** 2) * 12.0)
+        return hip, knee, foot, toe
 
-        if s < 0:
-            # Mirror L/R cleanly
-            hip_l, hip_r = hip_r, hip_l
-            knee_l, knee_r = knee_r, knee_l
-            foot_l, foot_r = foot_r, foot_l
-            toe_l, toe_r = toe_r, toe_l
-            arm_l, arm_r = arm_r, arm_l
-            elb_l, elb_r = elb_r, elb_l
+    for i in range(RUN_FRAMES + 1):
+        frame = i + 1
+        phi = (i / float(RUN_FRAMES)) * math.tau
+        if i == RUN_FRAMES:
+            phi = 0.0
 
-        # Arms tuck slightly closer to body naturally (smaller outward elbow flare)
-        # Cape & scarf sway gently side-to-side opposite hips while ALWAYS staying positive (+rx = backward)!
+        hip_l, knee_l, foot_l, toe_l = leg_curve(phi)
+        hip_r, knee_r, foot_r, toe_r = leg_curve(phi + math.pi)
+
+        # Athletic pelvis yaw + subtle hip drop toward swing leg
+        pelvis_yaw = 0.13 * math.cos(phi)
+        pelvis_roll = 0.048 * math.sin(phi)
+        pelvis_pitch = 0.06 + 0.02 * math.cos(2.0 * phi)
+
+        # Confident action-RPG forward sprint lean (~18 deg total) with counter-twist
+        spine_lean = 0.18 + 0.015 * math.cos(2.0 * phi)
+        chest_lean = 0.12 + 0.012 * math.cos(2.0 * phi - 0.3)
+        chest_yaw = -pelvis_yaw * 1.2
+        spine_yaw = -pelvis_yaw * 0.55
+
+        # Stabilized gaze so hat & eyes point straight ahead heroically
+        neck_pitch = -0.14 - 0.01 * math.cos(2.0 * phi)
+        head_pitch = -0.16 - 0.01 * math.cos(2.0 * phi)
+
+        # Dynamic athletic arm drive (clears satchel & hips — ZERO T-Rex hands!):
+        # Forward arm pumps up (~-0.66) with 60° elbow; back arm extends straighter (~+0.68, ~24° elbow)
+        swing_l = math.cos(phi + 0.12)
+        arm_l = 0.66 * swing_l + 0.04
+        arm_r = -0.66 * swing_l + 0.04
+        elb_l = -0.70 + 0.30 * swing_l  # -0.40 backswing (extended!), -1.00 forward pump (athletic!)
+        elb_r = -0.70 - 0.30 * swing_l
+
+        # Subtle vertical CoM spring
+        hip_bob = -0.028 * math.cos(2.0 * phi - 0.85)
+
+        # Clean heroic diagonal cape & scarf streaming strictly behind (+rx = backward!)
+        cape1 = 0.28 + 0.04 * math.sin(2.0 * phi - 0.7)
+        cape2 = 0.16 + 0.05 * math.sin(2.0 * phi - 1.3)
+        cape3 = 0.08 + 0.05 * math.sin(2.0 * phi - 1.9)
+        scarf1 = 0.34 + 0.05 * math.sin(2.0 * phi - 0.9)
+        scarf2 = 0.18 + 0.06 * math.sin(2.0 * phi - 1.5)
+        scarf3 = 0.10 + 0.06 * math.sin(2.0 * phi - 2.1)
+        cloak_sway = 0.06 * math.sin(phi - 0.6)
+
         pose = {
-            "Hips":       (0.04, 0.0,  0.09 * s * (1.0 if phase != "pass" else 0.0)),
-            "Spine":      (lean_s, 0.0, yaw * 0.6),
-            "Chest":      (lean_c, 0.0, yaw * 1.1),
-            "Neck":       (-0.07, 0.0, -yaw * 0.7),
-            "Head":       (-0.08, 0.0, -yaw * 0.9),
-            "Shoulder.L": (0.0, 0.0,  0.05 * s if phase != "pass" else 0.0),
-            "Shoulder.R": (0.0, 0.0,  0.05 * s if phase != "pass" else 0.0),
-            "UpperArm.L": (arm_l,  0.36, 0.0),
-            "Forearm.L":  (elb_l,  0.04, 0.0),
-            "UpperArm.R": (arm_r, -0.36, 0.0),
-            "Forearm.R":  (elb_r, -0.04, 0.0),
-            "Thigh.L":    (hip_l, -0.02, 0.0),
-            "Shin.L":     (knee_l, 0.0,  0.0),
-            "Foot.L":     (foot_l, 0.0,  0.0),
-            "Toe.L":      (toe_l,  0.0,  0.0),
-            "Thigh.R":    (hip_r,  0.02, 0.0),
-            "Shin.R":     (knee_r, 0.0,  0.0),
-            "Foot.R":     (foot_r, 0.0,  0.0),
-            "Toe.R":      (toe_r,  0.0,  0.0),
-            "Cape_1":     (cape1,  0.0,  0.04 * s),
-            "Cape_2":     (cape2,  0.0,  0.06 * s),
-            "Cape_3":     (cape3,  0.0,  0.08 * s),
-            "Scarf_1":    (scarf1, 0.0, -0.06 * s),
-            "Scarf_2":    (scarf2, 0.0, -0.08 * s),
-            "Scarf_3":    (scarf3, 0.0, -0.10 * s),
+            "Hips":       (pelvis_pitch, pelvis_roll, pelvis_yaw),
+            "Spine":      (spine_lean, -pelvis_roll * 0.6, spine_yaw),
+            "Chest":      (chest_lean, -pelvis_roll * 0.4, chest_yaw),
+            "Neck":       (neck_pitch, 0.0, -chest_yaw * 0.5),
+            "Head":       (head_pitch, 0.0, -chest_yaw * 0.6),
+            "Shoulder.L": (0.0, 0.0,  0.06 * swing_l),
+            "Shoulder.R": (0.0, 0.0,  0.06 * swing_l),
+            # Slightly wider arm tuck (+0.26 L / -0.26 R) clears satchel cleanly & avoids tray-hands!
+            "UpperArm.L": (arm_l,  0.26,  0.02),
+            "Forearm.L":  (elb_l,  0.0,  -0.04),
+            "UpperArm.R": (arm_r, -0.26, -0.02),
+            "Forearm.R":  (elb_r,  0.0,   0.04),
+            "Thigh.L":    (hip_l, -0.02,  0.0),
+            "Shin.L":     (knee_l, 0.0,   0.0),
+            "Foot.L":     (foot_l, 0.0,   0.0),
+            "Toe.L":      (toe_l,  0.0,   0.0),
+            "Thigh.R":    (hip_r,  0.02,  0.0),
+            "Shin.R":     (knee_r, 0.0,   0.0),
+            "Foot.R":     (foot_r, 0.0,   0.0),
+            "Toe.R":      (toe_r,  0.0,   0.0),
+            "Cape_1":     (cape1,  0.0,   cloak_sway),
+            "Cape_2":     (cape2,  0.0,   cloak_sway * 1.3),
+            "Cape_3":     (cape3,  0.0,   cloak_sway * 1.6),
+            "Scarf_1":    (scarf1, 0.0,  -cloak_sway * 1.1),
+            "Scarf_2":    (scarf2, 0.0,  -cloak_sway * 1.4),
+            "Scarf_3":    (scarf3, 0.0,  -cloak_sway * 1.7),
         }
-        return pose, clearance
 
-    run_keys = [
-        (1,  1,  "contact"),
-        (4,  1,  "down"),
-        (7,  1,  "pass"),
-        (10, 1,  "push"),
-        (13, -1, "contact"),
-        (16, -1, "down"),
-        (19, -1, "pass"),
-        (22, -1, "push"),
-        (25, 1,  "contact"),
-    ]
-    for frame, side, phase in run_keys:
         bpy.context.scene.frame_set(frame)
-        pose, clearance = build_run_pose(side, phase)
         reset_pose()
         for bname, rot in pose.items():
             if bname in arm_obj.pose.bones:
                 set_world_rot(arm_obj.pose.bones[bname], *rot)
-        # Auto-ground stance foot directly on Z = clearance (pure pose, NLA disabled!)
-        min_z, dz = auto_ground_hips(clearance)
-        print(f"RUN_GROUND frame={frame:2d} phase={phase:7s} raw_min_z={min_z:+.3f} dz={dz:+.3f} target={clearance:.3f}")
+        # Keep stance foot planted near ground with natural slight flight lift
+        flight_lift = max(0.0, 0.028 * math.sin(2.0 * phi - 1.35))
+        if i % 5 == 0:
+            min_z, dz = auto_ground_hips(flight_lift + max(0.0, hip_bob * 0.25))
+            print(f"RUN_GROUND frame={frame:2d} raw_min_z={min_z:+.3f} dz={dz:+.3f}")
+        else:
+            auto_ground_hips(flight_lift + max(0.0, hip_bob * 0.25))
         for pb in arm_obj.pose.bones:
             pb.keyframe_insert(data_path="rotation_euler", frame=frame)
             if pb.name == "Hips":
@@ -1023,22 +1018,22 @@ def build_scene():
         sc.frame_set(frame)
         bpy.context.view_layer.update()
 
-    # Check Run phases (side & 3/4) + Dash side to confirm zero cape clipping & planted feet
+    # Check Run phases (side & 3/4) + Dash side to confirm natural realistic gait & zero cape clipping
     show_action("Run", 1)
     render("run_f01_side", (5.5, 0, 1.05))
     render("pose_run", (3.6, -4.2, 1.30))
 
-    show_action("Run", 4)
+    show_action("Run", 6)
     render("run_f04_side", (5.5, 0, 1.05))
 
-    show_action("Run", 7)
+    show_action("Run", 11)
     render("run_f07_side", (5.5, 0, 1.05))
 
-    show_action("Run", 10)
+    show_action("Run", 16)
     render("run_f10_side", (5.5, 0, 1.05))
 
-    show_action("Dash", 1)
-    render("dash_side", (5.5, 0, 1.05))
+    show_action("Run", 1)
+    render("front", (0, -5.5, 1.08))
 
     print("WIZARD_BUILD_DONE")
 

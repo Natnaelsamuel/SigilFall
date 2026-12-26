@@ -180,16 +180,17 @@ export function loadGlbMage(
           }
 
           if (dashing) {
-            switchTo('Dash', 0.08);
+            switchTo('Dash', 0.06);
           } else if (oneShotTimer <= 0) {
             if (speed > 0.35) {
-              switchTo('Run', 0.14);
+              switchTo('Run', 0.09);
               const runAct = actions.get('Run');
               if (runAct) {
-                runAct.timeScale = Math.max(0.65, Math.min(1.65, speed / CONFIG.player.maxSpeed));
+                // Match stride cadence to 6.8 m/s ground speed so feet never skate!
+                runAct.timeScale = Math.max(0.75, Math.min(1.65, (speed / CONFIG.player.maxSpeed) * 1.25));
               }
             } else {
-              switchTo('Idle', 0.22);
+              switchTo('Idle', 0.14);
             }
           }
 
