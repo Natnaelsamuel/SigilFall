@@ -11,13 +11,20 @@ interface ActiveArc {
 
 export class ArcSystem {
   private readonly active: ActiveArc[] = [];
+  private readonly boltLight: THREE.PointLight;
   private shotIndex = 0;
 
   constructor(
     private readonly scene: THREE.Scene,
     private readonly onHit: (arc: ArcProjectile, dummy: DummyState) => void,
     private readonly onImpact: (x: number, z: number) => void,
-  ) {}
+    private readonly onExtraHit?: (arc: ArcProjectile) => boolean,
+  ) {
+    // One persistent pooled light avoids Three.js shader recompiles when firing bolts.
+    this.boltLight = new THREE.PointLight(0x9fe8ff, 0, 12, 2);
+    this.boltLight.position.set(0, 1.55, 0);
+    this.scene.add(this.boltLight);
+  }
 
   fire(x: number, z: number, dirX: number, dirZ: number): void {
     const cfg = CONFIG.magic.arc;
@@ -28,9 +35,18 @@ export class ArcSystem {
       this.active.shift()?.view.dispose();
     }
     const curveSign = this.shotIndex % 2 === 0 ? 1 : -1;
+    // Every 3rd Arc fires a supercharged golden-cyan Resonance Bolt!
+    const empowered = this.shotIndex % 3 === 2;
     this.shotIndex++;
-    const arc = createArc(x + nx * cfg.spawnOffset, z + nz * cfg.spawnOffset, nx, nz, curveSign);
-    const view = new ArcView();
+    const arc = createArc(
+      x + nx * cfg.spawnOffset,
+      z + nz * cfg.spawnOffset,
+      nx,
+      nz,
+      curveSign,
+      empowered,
+    );
+    const view = new ArcView(empowered);
     this.scene.add(view.group);
     view.sync(arc, 0);
     this.active.push({ arc, view });
@@ -46,6 +62,9 @@ export class ArcSystem {
           this.onHit(entry.arc, hit);
           this.onImpact(entry.arc.x, entry.arc.z);
           entry.arc.alive = false;
+        } else if (this.onExtraHit?.(entry.arc)) {
+          this.onImpact(entry.arc.x, entry.arc.z);
+          entry.arc.alive = false;
         }
       }
       if (entry.arc.alive) {
@@ -55,10 +74,19 @@ export class ArcSystem {
         this.active.splice(i, 1);
       }
     }
+    const lead = this.active[this.active.length - 1];
+    if (lead) {
+      this.boltLight.position.set(lead.arc.x, 1.55, lead.arc.z);
+      this.boltLight.color.setHex(lead.arc.empowered ? 0xffcf6e : 0x9fe8ff);
+      this.boltLight.intensity = lead.arc.empowered ? 16 : 9;
+    } else {
+      this.boltLight.intensity = 0;
+    }
   }
 
   dispose(): void {
     for (const entry of this.active) entry.view.dispose();
     this.active.length = 0;
+    this.scene.remove(this.boltLight);
   }
 }

@@ -50,16 +50,16 @@ export function createLighting(scene: THREE.Scene, renderer?: THREE.WebGLRendere
   moonlight.position.set(-24, 36, -20);
   moonlight.target.position.set(0, 0, 0);
   moonlight.castShadow = true;
-  moonlight.shadow.mapSize.set(2048, 2048);
-  moonlight.shadow.camera.left = -24;
-  moonlight.shadow.camera.right = 24;
-  moonlight.shadow.camera.top = 24;
-  moonlight.shadow.camera.bottom = -24;
+  moonlight.shadow.mapSize.set(1024, 1024);
+  moonlight.shadow.camera.left = -22;
+  moonlight.shadow.camera.right = 22;
+  moonlight.shadow.camera.top = 22;
+  moonlight.shadow.camera.bottom = -22;
   moonlight.shadow.camera.near = 1;
-  moonlight.shadow.camera.far = 110;
-  moonlight.shadow.bias = -0.00045;
-  moonlight.shadow.normalBias = 0.03;
-  moonlight.shadow.radius = 3.0;
+  moonlight.shadow.camera.far = 96;
+  moonlight.shadow.bias = -0.00055;
+  moonlight.shadow.normalBias = 0.035;
+  moonlight.shadow.radius = 2.4;
   scene.add(moonlight, moonlight.target);
 
   const rim = new THREE.DirectionalLight(0xffa058, 1.45);

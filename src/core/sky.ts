@@ -19,6 +19,7 @@ const SKY_VERT = /* glsl */ `
 
 const SKY_FRAG = /* glsl */ `
   uniform float uTime;
+  uniform float uEclipse;
   varying vec3 vDir;
 
   float hash(vec3 p) {
@@ -71,14 +72,17 @@ const SKY_FRAG = /* glsl */ `
     // Subtle gothic indigo/teal nebula band arching overhead
     float band = exp(-pow((d.y - 0.34 - d.x * 0.28) * 3.8, 2.0));
     float neb = fbm(d * 3.4 + vec3(uTime * 0.004, 0.0, -uTime * 0.003));
-    vec3 nebCol = mix(vec3(0.04, 0.12, 0.24), vec3(0.11, 0.08, 0.26), neb);
-    col += nebCol * band * smoothstep(0.36, 0.82, neb) * 0.85;
+    vec3 nebNormal = mix(vec3(0.04, 0.12, 0.24), vec3(0.11, 0.08, 0.26), neb);
+    vec3 nebEclipse = mix(vec3(0.02, 0.18, 0.16), vec3(0.16, 0.06, 0.28), neb);
+    vec3 nebCol = mix(nebNormal, nebEclipse, uEclipse);
+    col += nebCol * band * smoothstep(0.36, 0.82, neb) * (0.85 + uEclipse * 0.35);
 
     // Soft distant atmospheric moon glow near (-110, 78, -145)
     vec3 moonDir = normalize(vec3(-110.0, 78.0, -145.0));
     float mDot = max(0.0, dot(d, moonDir));
-    col += vec3(0.26, 0.44, 0.78) * pow(mDot, 12.0) * 0.42;
-    col += vec3(0.55, 0.74, 1.0) * pow(mDot, 120.0) * 0.55;
+    vec3 moonTint = mix(vec3(0.26, 0.44, 0.78), vec3(0.16, 0.62, 0.56), uEclipse);
+    col += moonTint * pow(mDot, 12.0) * 0.42;
+    col += mix(vec3(0.55, 0.74, 1.0), vec3(0.45, 0.96, 0.86), uEclipse) * pow(mDot, 120.0) * 0.55;
 
     // Warm faint dusk haze along low horizon to complement rim braziers
     float lowBand = exp(-abs(y) * 9.0);
@@ -88,8 +92,11 @@ const SKY_FRAG = /* glsl */ `
   }
 `;
 
-function createDome(radius: number): { mesh: THREE.Mesh; uniforms: { uTime: { value: number } } } {
-  const uniforms = { uTime: { value: 0 } };
+function createDome(radius: number): {
+  mesh: THREE.Mesh;
+  uniforms: { uTime: { value: number }; uEclipse: { value: number } };
+} {
+  const uniforms = { uTime: { value: 0 }, uEclipse: { value: 0 } };
   const material = new THREE.ShaderMaterial({
     vertexShader: SKY_VERT,
     fragmentShader: SKY_FRAG,
@@ -249,8 +256,13 @@ export function createSky(): THREE.Group {
   group.add(stars.points);
   group.add(createMoon());
   group.add(createFloatingRocks());
+  let targetEclipse = 0;
+  group.userData.setEclipse = (active: boolean): void => {
+    targetEclipse = active ? 1 : 0;
+  };
   group.userData.update = (elapsed: number): void => {
     dome.uniforms.uTime.value = elapsed;
+    dome.uniforms.uEclipse.value += (targetEclipse - dome.uniforms.uEclipse.value) * 0.025;
     stars.uniforms.uTime.value = elapsed;
   };
   return group;

@@ -1,4 +1,5 @@
 import { CONFIG } from '../config';
+import type { BossHudSnapshot } from '../enemies/hollowMagus';
 import type { CooldownMap } from '../magic/cooldowns';
 import { SPELLS, type SpellDefinition } from '../magic/spells';
 
@@ -29,6 +30,8 @@ export interface HudState {
   cooldowns: CooldownMap;
   slowScale: number;
   drawing: boolean;
+  aegisCooldown?: number;
+  boss?: BossHudSnapshot;
 }
 
 export class Hud {
@@ -47,8 +50,22 @@ export class Hud {
   private readonly waveBannerTitle: HTMLElement;
   private readonly waveBannerSub: HTMLElement;
   private readonly hurtVignette: HTMLElement;
+  private readonly bossHud: HTMLElement;
+  private readonly bossName: HTMLElement;
+  private readonly bossShieldStatus: HTMLElement;
+  private readonly bossHpFill: HTMLElement;
+  private readonly bossHpText: HTMLElement;
+  private readonly aegisChip: HTMLElement;
+  private readonly aegisLabel: HTMLElement;
   private readonly slots: SlotRefs[] = [];
   private statusTimer = 0;
+  private lastHealthText = '';
+  private lastWaveText = '';
+  private lastAegisText = '';
+  private lastBossName = '';
+  private lastBossHpText = '';
+  private lastBossShieldText = '';
+  private lastSlotTimes = new Map<string, string>();
 
   constructor() {
     this.overlay = requireElement('#overlay');
@@ -66,6 +83,13 @@ export class Hud {
     this.waveBannerTitle = requireElement('#wave-banner-title');
     this.waveBannerSub = requireElement('#wave-banner-sub');
     this.hurtVignette = requireElement('#hurt-vignette');
+    this.bossHud = requireElement('#boss-hud');
+    this.bossName = requireElement('#boss-name');
+    this.bossShieldStatus = requireElement('#boss-shield-status');
+    this.bossHpFill = requireElement('#boss-hp-fill');
+    this.bossHpText = requireElement('#boss-hp-text');
+    this.aegisChip = requireElement('#aegis-chip');
+    this.aegisLabel = requireElement('#aegis-label');
     const bar = requireElement('#spell-bar');
     for (const spell of SPELLS) {
       const root = document.createElement('div');
@@ -93,7 +117,11 @@ export class Hud {
     const clampedHealth = Math.max(0, Math.min(1, healthRatio));
     this.healthFill.style.transform = `scaleX(${clampedHealth.toFixed(3)})`;
     this.healthFill.classList.toggle('low', clampedHealth < 0.35);
-    this.healthText.textContent = `${Math.max(0, Math.ceil(state.health))} / ${Math.ceil(state.maxHealth)}`;
+    const nextHealth = `${Math.max(0, Math.ceil(state.health))} / ${Math.ceil(state.maxHealth)}`;
+    if (nextHealth !== this.lastHealthText) {
+      this.lastHealthText = nextHealth;
+      this.healthText.textContent = nextHealth;
+    }
 
     const waveSuffix =
       state.remaining > 0
@@ -101,7 +129,11 @@ export class Hud {
         : state.wave >= state.totalWaves
           ? 'complete'
           : 'cleared';
-    this.waveCounter.textContent = `Wave ${state.wave} / ${state.totalWaves} · ${waveSuffix}`;
+    const nextWave = `Wave ${state.wave} / ${state.totalWaves} · ${waveSuffix}`;
+    if (nextWave !== this.lastWaveText) {
+      this.lastWaveText = nextWave;
+      this.waveCounter.textContent = nextWave;
+    }
 
     const ready = state.dashCooldown <= 0;
     const ratio = ready ? 1 : 1 - state.dashCooldown / state.dashMax;
@@ -116,13 +148,55 @@ export class Hud {
       slot.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, slotRatio)).toFixed(3)})`;
       slot.root.classList.toggle('cooling', !slotReady);
       slot.root.classList.toggle('ready', slotReady);
-      slot.time.textContent = slotReady ? '' : `${remaining.toFixed(1)}s`;
+      const nextTime = slotReady ? '' : `${remaining.toFixed(1)}s`;
+      if (this.lastSlotTimes.get(slot.spell.key) !== nextTime) {
+        this.lastSlotTimes.set(slot.spell.key, nextTime);
+        slot.time.textContent = nextTime;
+      }
     }
 
     const slowFactor = CONFIG.magic.slowFactor;
     const slowAmount = Math.max(0, Math.min(1, (1 - state.slowScale) / (1 - slowFactor)));
     this.slowVignette.style.opacity = slowAmount.toFixed(3);
     this.slowIndicator.classList.toggle('show', state.drawing || state.slowScale < 0.92);
+
+    const aegisCd = state.aegisCooldown ?? 0;
+    const aegisReady = aegisCd <= 0;
+    this.aegisChip.classList.toggle('ready', aegisReady);
+    this.aegisChip.classList.toggle('cooling', !aegisReady);
+    const nextAegis = aegisReady ? 'Aegis' : `${aegisCd.toFixed(1)}s`;
+    if (nextAegis !== this.lastAegisText) {
+      this.lastAegisText = nextAegis;
+      this.aegisLabel.textContent = nextAegis;
+    }
+
+    const boss = state.boss;
+    const showBoss = !!boss && boss.active && boss.alive;
+    this.bossHud.classList.toggle('hidden', !showBoss);
+    if (boss && showBoss) {
+      this.bossHud.classList.toggle('phase2', boss.phase2);
+      const nextBossName = boss.phase2 ? 'The Hollow Magus · Unbound' : 'The Hollow Magus';
+      if (nextBossName !== this.lastBossName) {
+        this.lastBossName = nextBossName;
+        this.bossName.textContent = nextBossName;
+      }
+      const br = boss.maxHp > 0 ? Math.max(0, Math.min(1, boss.hp / boss.maxHp)) : 0;
+      this.bossHpFill.style.transform = `scaleX(${br.toFixed(3)})`;
+      const nextBossHp = `${Math.ceil(boss.hp)} / ${Math.ceil(boss.maxHp)}`;
+      if (nextBossHp !== this.lastBossHpText) {
+        this.lastBossHpText = nextBossHp;
+        this.bossHpText.textContent = nextBossHp;
+      }
+      this.bossShieldStatus.classList.toggle('shielded', boss.shielded);
+      this.bossShieldStatus.classList.toggle('vulnerable', !boss.shielded);
+      const nextShield = boss.shielded
+        ? 'Shielded · Break with Combo'
+        : `Vulnerable · ${Math.max(0, boss.shieldTimer).toFixed(1)}s`;
+      if (nextShield !== this.lastBossShieldText) {
+        this.lastBossShieldText = nextShield;
+        this.bossShieldStatus.textContent = nextShield;
+      }
+    }
   }
 
   showCombo(name: string): void {

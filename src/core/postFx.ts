@@ -20,6 +20,8 @@ export class PostFx {
   private readonly lowComposer: EffectComposer;
   private readonly chromatic: ChromaticAberrationEffect;
   private readonly shockWave: ShockWaveEffect;
+  private readonly shockPass: EffectPass;
+  private shockTimer = 0;
   private quality: GraphicsQuality = 'high';
   private impactEnergy = 0;
   private readonly offset = new THREE.Vector2();
@@ -53,9 +55,11 @@ export class PostFx {
       amplitude: g.shockAmplitude,
     });
 
-    this.highComposer.addPass(new EffectPass(camera, bloom, vignette, this.chromatic));
-    this.highComposer.addPass(new EffectPass(camera, this.shockWave));
-    this.highComposer.addPass(new EffectPass(camera, toneMapping, new SMAAEffect()));
+    this.shockPass = new EffectPass(camera, this.shockWave);
+    this.shockPass.enabled = false;
+    this.highComposer.addPass(new EffectPass(camera, bloom, vignette, this.chromatic, toneMapping));
+    this.highComposer.addPass(this.shockPass);
+    this.highComposer.addPass(new EffectPass(camera, new SMAAEffect()));
 
     this.lowComposer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
     this.lowComposer.addPass(new RenderPass(scene, camera));
@@ -76,6 +80,8 @@ export class PostFx {
     this.shockWave.position.set(x, y, z);
     this.shockWave.amplitude = Math.min(0.13, CONFIG.graphics.shockAmplitude * strength);
     this.shockWave.explode();
+    this.shockTimer = 1.15;
+    this.shockPass.enabled = true;
   }
 
   setSize(width: number, height: number): void {
@@ -84,6 +90,10 @@ export class PostFx {
   }
 
   render(dt: number): void {
+    if (this.shockTimer > 0) {
+      this.shockTimer = Math.max(0, this.shockTimer - dt);
+      if (this.shockTimer === 0) this.shockPass.enabled = false;
+    }
     if (this.impactEnergy > 0.001) {
       this.impactEnergy = Math.max(0, this.impactEnergy - dt * 3.2);
       const amount = this.impactEnergy * CONFIG.graphics.chromaticImpact;

@@ -53,8 +53,10 @@ export function spawnHarvestmanInstance(
     if (mat && mat.isMeshStandardMaterial) {
       if (!ownedMat) {
         ownedMat = mat.clone();
-        ownedMat.normalScale.set(1.2, 1.2);
-        ownedMat.envMapIntensity = 0.85;
+        ownedMat.normalScale.set(1.35, 1.35);
+        // Grounded dark-fantasy PBR sheen so creatures don't look glossy/washed out.
+        ownedMat.envMapIntensity = 0.42;
+        ownedMat.metalness = Math.min(ownedMat.metalness, 0.05);
       }
       mesh.material = ownedMat;
     }
@@ -65,7 +67,7 @@ export function spawnHarvestmanInstance(
     if (options.tint !== undefined) mat.color.multiply(new THREE.Color(options.tint));
     if (options.emissive !== undefined) {
       mat.emissive.setHex(options.emissive);
-      mat.emissiveIntensity = options.emissiveIntensity ?? 0.35;
+      mat.emissiveIntensity = options.emissiveIntensity ?? 0;
     }
   }
 

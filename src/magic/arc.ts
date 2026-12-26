@@ -8,9 +8,17 @@ export interface ArcProjectile {
   age: number;
   alive: boolean;
   curveSign: number;
+  empowered?: boolean;
 }
 
-export function createArc(x: number, z: number, dirX: number, dirZ: number, curveSign = 1): ArcProjectile {
+export function createArc(
+  x: number,
+  z: number,
+  dirX: number,
+  dirZ: number,
+  curveSign = 1,
+  empowered = false,
+): ArcProjectile {
   const len = Math.hypot(dirX, dirZ) || 1;
   return {
     x,
@@ -19,6 +27,7 @@ export function createArc(x: number, z: number, dirX: number, dirZ: number, curv
     age: 0,
     alive: true,
     curveSign: curveSign >= 0 ? 1 : -1,
+    empowered,
   };
 }
 
@@ -27,15 +36,16 @@ export function stepArc(arc: ArcProjectile, dt: number, playRadius: number): voi
   const cfg = CONFIG.magic.arc;
   const step = Math.max(0, dt);
   arc.age += step;
-  arc.heading += cfg.curveRate * arc.curveSign * step;
-  arc.x += Math.sin(arc.heading) * cfg.speed * step;
-  arc.z += Math.cos(arc.heading) * cfg.speed * step;
+  const speedMul = arc.empowered ? 1.18 : 1;
+  arc.heading += cfg.curveRate * (arc.empowered ? 0.45 : 1) * arc.curveSign * step;
+  arc.x += Math.sin(arc.heading) * cfg.speed * speedMul * step;
+  arc.z += Math.cos(arc.heading) * cfg.speed * speedMul * step;
   if (arc.age >= cfg.lifetime || Math.hypot(arc.x, arc.z) > playRadius + 1.2) arc.alive = false;
 }
 
 export function findArcHit(arc: ArcProjectile, dummies: DummyState[]): DummyState | null {
   if (!arc.alive) return null;
-  const radius = CONFIG.magic.arc.radius;
+  const radius = CONFIG.magic.arc.radius * (arc.empowered ? 1.75 : 1);
   let best: DummyState | null = null;
   let bestDist = Infinity;
   for (const dummy of dummies) {

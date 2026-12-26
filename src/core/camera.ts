@@ -22,6 +22,16 @@ export class ThirdPersonCamera {
     this.sensitivity = Math.max(0.0001, value);
   }
 
+  reset(): void {
+    this.yaw = 0;
+    this.pitch = CONFIG.camera.startPitch;
+    this.targetYaw = 0;
+    this.targetPitch = CONFIG.camera.startPitch;
+    this.fovKick = 0;
+    this.shake = 0;
+    this.followInitialized = false;
+  }
+
   addLook(dx: number, dy: number): void {
     const c = CONFIG.camera;
     this.targetYaw -= dx * this.sensitivity;
@@ -38,16 +48,6 @@ export class ThirdPersonCamera {
 
   addShake(amount: number): void {
     this.shake = Math.max(this.shake, amount);
-  }
-
-  reset(): void {
-    this.yaw = 0;
-    this.targetYaw = 0;
-    this.pitch = CONFIG.camera.startPitch;
-    this.targetPitch = CONFIG.camera.startPitch;
-    this.followInitialized = false;
-    this.fovKick = 0;
-    this.shake = 0;
   }
 
   update(dt: number, px: number, pz: number): void {

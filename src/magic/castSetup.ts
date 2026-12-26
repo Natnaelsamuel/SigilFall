@@ -159,6 +159,7 @@ export function performSupernova(sing: ActiveCast, runtime: CastRuntime): void {
   for (const dummy of runtime.dummies) {
     runtime.dealDamage(dummy, cfg.supernovaDamage, sing.x, sing.z, 0xffd27a);
   }
+  runtime.dealAreaDamage?.(sing.x, sing.z, cfg.supernovaRadius, cfg.supernovaDamage);
   runtime.feedback.combo(COMBO_NAMES.supernova);
   runtime.feedback.impact(3.0, sing.x, 2, sing.z);
 }

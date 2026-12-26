@@ -6,12 +6,16 @@ function requireElement<T extends HTMLElement>(selector: string): T {
 
 export class DeathOverlay {
   private readonly root: HTMLElement;
+  private readonly kickerEl: HTMLElement;
+  private readonly titleEl: HTMLElement;
   private readonly waveEl: HTMLElement;
   private readonly button: HTMLButtonElement;
   private visible = false;
 
   constructor(onRestart: () => void) {
     this.root = requireElement('#death-overlay');
+    this.kickerEl = requireElement('.death-kicker');
+    this.titleEl = requireElement('.death-title');
     this.waveEl = requireElement('#death-wave');
     this.button = requireElement<HTMLButtonElement>('#restart-button');
     this.button.addEventListener('click', (event) => {
@@ -29,12 +33,27 @@ export class DeathOverlay {
 
   show(wave: number, totalWaves: number): void {
     this.visible = true;
+    this.root.classList.remove('victory');
+    this.kickerEl.textContent = 'The sanctuary claims another';
+    this.titleEl.textContent = 'You Fell';
+    this.button.textContent = 'Rise Again';
     this.waveEl.textContent = `Fell on Wave ${wave} of ${totalWaves}`;
+    this.root.classList.remove('hidden');
+  }
+
+  showVictory(wave: number, totalWaves: number): void {
+    this.visible = true;
+    this.root.classList.add('victory');
+    this.kickerEl.textContent = 'The Hollow Magus falls silent';
+    this.titleEl.textContent = 'Victory';
+    this.button.textContent = 'Play Again';
+    this.waveEl.textContent = `Sanctuary purified · Wave ${wave} / ${totalWaves}`;
     this.root.classList.remove('hidden');
   }
 
   hide(): void {
     this.visible = false;
+    this.root.classList.remove('victory');
     this.root.classList.add('hidden');
   }
 }

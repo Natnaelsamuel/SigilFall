@@ -240,11 +240,11 @@ export function createDummyView(dummy: DummyState): DummyView {
 
         if (harvestman.material) {
           harvestman.material.emissive.copy(tint);
-          harvestman.material.emissiveIntensity = flash * 1.85;
+          harvestman.material.emissiveIntensity = flash * 1.35;
         }
         ringMat.color.setHex(0x8fe6ff).lerp(tint, flash);
-        ringMat.opacity = 0.28 + 0.1 * Math.sin(elapsed * 2.5) + flash * 0.3;
-        aura.rotation.z = elapsed * 0.65;
+        ringMat.opacity = 0.09 + 0.03 * Math.sin(elapsed * 2.5) + flash * 0.25;
+        aura.rotation.z = elapsed * 0.55;
         harvestman.update(step);
       } else {
         const targetScale = state.alive ? 1 : 0.001;

@@ -58,6 +58,7 @@ export interface CastRuntime {
   readonly pixelRatio: number;
   isFrozen(dummy: DummyState): boolean;
   dealDamage(dummy: DummyState, amount: number, fromX: number, fromZ: number, tint: number): number;
+  dealAreaDamage?(x: number, z: number, radius: number, amount: number): void;
   addTransient(handle: LabEffectHandle, duration: number, x: number, z: number): void;
   findFractureCast(x: number, z: number): ActiveCast | null;
   findSupernovaTarget(x: number, z: number): ActiveCast | null;

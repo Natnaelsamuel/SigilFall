@@ -36,6 +36,7 @@ function processStarfall(cast: ActiveCast, runtime: CastRuntime): void {
   for (const dummy of targetsInRadius(runtime.dummies, cast.x, cast.z, cfg.radius)) {
     runtime.dealDamage(dummy, damage, cast.x, cast.z, cast.spell.tint);
   }
+  runtime.dealAreaDamage?.(cast.x, cast.z, cfg.radius, damage);
   if (cast.starfallMultiplier > 1) return;
   const sing = runtime.findSupernovaTarget(cast.x, cast.z);
   if (sing) runtime.triggerSupernova(sing);
@@ -60,6 +61,7 @@ function processSingularity(cast: ActiveCast, dt: number, runtime: CastRuntime):
   for (const dummy of targetsInRadius(runtime.dummies, cast.x, cast.z, cfg.burstRadius)) {
     runtime.dealDamage(dummy, cfg.damage * multiplier, cast.x, cast.z, cast.spell.tint);
   }
+  runtime.dealAreaDamage?.(cast.x, cast.z, cfg.burstRadius, cfg.damage * multiplier);
 }
 
 function processStormstep(cast: ActiveCast, player: PlayerState, runtime: CastRuntime): void {
@@ -91,6 +93,7 @@ function processTitan(cast: ActiveCast, runtime: CastRuntime): void {
     if (dummy === cast.titanTarget) continue;
     runtime.dealDamage(dummy, cfg.slamDamage, cast.titanSlamX, cast.titanSlamZ, cast.spell.tint);
   }
+  runtime.dealAreaDamage?.(cast.titanSlamX, cast.titanSlamZ, cfg.slamRadius, cfg.slamDamage);
 }
 
 function processTimeFracture(cast: ActiveCast, runtime: CastRuntime): void {
@@ -143,5 +146,6 @@ function processSkybreak(cast: ActiveCast, runtime: CastRuntime): void {
     for (const dummy of targetsInRadius(runtime.dummies, cast.x, cast.z, cfg.slamRadius)) {
       runtime.dealDamage(dummy, cfg.damage, cast.x, cast.z, cast.spell.tint);
     }
+    runtime.dealAreaDamage?.(cast.x, cast.z, cfg.slamRadius, cfg.damage);
   }
 }

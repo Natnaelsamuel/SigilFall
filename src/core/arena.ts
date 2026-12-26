@@ -76,22 +76,22 @@ const FLAME_VERT = /* glsl */ `
 const FLAME_FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uSeed;
+  uniform vec3 uColorHot;
+  uniform vec3 uColorMid;
+  uniform vec3 uColorDeep;
   varying vec2 vUv;
   void main() {
     float n = sin(vUv.y * 10.0 - uTime * 11.0 + uSeed) * 0.5 + 0.5;
     float core = (1.0 - smoothstep(0.0, 0.92, vUv.y)) * (0.75 + 0.25 * n);
-    vec3 white = vec3(2.2, 1.7, 0.95);
-    vec3 amber = vec3(1.65, 0.65, 0.14);
-    vec3 deep = vec3(0.75, 0.14, 0.04);
-    vec3 col = mix(white, amber, smoothstep(0.08, 0.5, vUv.y));
-    col = mix(col, deep, smoothstep(0.45, 0.95, vUv.y));
+    vec3 col = mix(uColorHot, uColorMid, smoothstep(0.08, 0.5, vUv.y));
+    col = mix(col, uColorDeep, smoothstep(0.45, 0.95, vUv.y));
     float alpha = smoothstep(1.0, 0.25, vUv.y) * smoothstep(0.0, 0.12, vUv.y) * 0.92;
     gl_FragColor = vec4(col * (0.85 + core * 0.45), alpha);
   }
 `;
 
 interface BrazierEntry {
-  light: THREE.PointLight;
+  light?: THREE.PointLight;
   flameMat: THREE.ShaderMaterial;
   seed: number;
   baseIntensity: number;
@@ -218,7 +218,7 @@ export function createArena(): THREE.Group {
       Math.sin(angle) * borderRadius,
     );
     block.rotation.y = -angle + Math.PI / 2;
-    block.castShadow = true;
+    block.castShadow = false;
     block.receiveShadow = true;
     group.add(block);
   }
@@ -354,6 +354,9 @@ export function createArena(): THREE.Group {
       uniforms: {
         uTime: { value: 0 },
         uSeed: { value: seed },
+        uColorHot: { value: new THREE.Color(2.2, 1.7, 0.95) },
+        uColorMid: { value: new THREE.Color(1.65, 0.65, 0.14) },
+        uColorDeep: { value: new THREE.Color(0.75, 0.14, 0.04) },
       },
       transparent: true,
       depthWrite: false,
@@ -364,10 +367,14 @@ export function createArena(): THREE.Group {
     flame.position.y = 1.76;
     bGroup.add(flame);
 
-    const baseIntensity = 18;
-    const light = new THREE.PointLight(0xff8c3a, baseIntensity, 16, 1.65);
-    light.position.y = 2.55;
-    bGroup.add(light);
+    // Use 3 evenly spaced warm lights across 6 braziers to halve forward-shader light cost.
+    const baseIntensity = 25;
+    let light: THREE.PointLight | undefined;
+    if (i % 2 === 0) {
+      light = new THREE.PointLight(0xff8c3a, baseIntensity, 23, 1.55);
+      light.position.y = 2.55;
+      bGroup.add(light);
+    }
 
     braziers.push({ light, flameMat, seed, baseIntensity });
     group.add(bGroup);
@@ -383,7 +390,7 @@ export function createArena(): THREE.Group {
     chunk.position.set(Math.cos(angle) * r, size * 0.44, Math.sin(angle) * r);
     chunk.scale.set(size * (0.8 + rand() * 0.5), size * (0.55 + rand() * 0.45), size * (0.8 + rand() * 0.5));
     chunk.rotation.set(rand() * 3, rand() * 3, rand() * 3);
-    chunk.castShadow = true;
+    chunk.castShadow = false;
     chunk.receiveShadow = true;
     group.add(chunk);
   }
@@ -412,6 +419,27 @@ export function createArena(): THREE.Group {
     mistMeshes.push({ mesh: mist, angle, speed: 0.015 + rand() * 0.018, radius, y });
   }
 
+  // Switch braziers between warm amber sanctuary flame and cold jade eclipse flame
+  group.userData.setBrazierMood = (mode: 'normal' | 'eclipse'): void => {
+    const eclipse = mode === 'eclipse';
+    const lightColor = eclipse ? 0x2cf2c2 : 0xff8c3a;
+    emberMat.emissive.setHex(eclipse ? 0x16c99a : 0xff5a18);
+    emberMat.color.setHex(eclipse ? 0x052820 : 0x3b1305);
+    for (const b of braziers) {
+      if (b.light) b.light.color.setHex(lightColor);
+      b.baseIntensity = eclipse ? 29 : 25;
+      if (eclipse) {
+        (b.flameMat.uniforms.uColorHot.value as THREE.Color).setRGB(1.5, 2.35, 2.1);
+        (b.flameMat.uniforms.uColorMid.value as THREE.Color).setRGB(0.18, 1.55, 1.18);
+        (b.flameMat.uniforms.uColorDeep.value as THREE.Color).setRGB(0.05, 0.45, 0.42);
+      } else {
+        (b.flameMat.uniforms.uColorHot.value as THREE.Color).setRGB(2.2, 1.7, 0.95);
+        (b.flameMat.uniforms.uColorMid.value as THREE.Color).setRGB(1.65, 0.65, 0.14);
+        (b.flameMat.uniforms.uColorDeep.value as THREE.Color).setRGB(0.75, 0.14, 0.04);
+      }
+    }
+  };
+
   // Animate braziers, etched floor sigil, and drifting mist
   group.userData.update = (elapsed: number): void => {
     runes.userData.update?.(elapsed);
@@ -421,7 +449,7 @@ export function createArena(): THREE.Group {
         1 +
         0.16 * Math.sin(elapsed * 7.3 + b.seed) +
         0.09 * Math.sin(elapsed * 13.7 + b.seed * 1.9);
-      b.light.intensity = b.baseIntensity * flicker;
+      if (b.light) b.light.intensity = b.baseIntensity * flicker;
     }
     for (const m of mistMeshes) {
       const a = m.angle + elapsed * m.speed;

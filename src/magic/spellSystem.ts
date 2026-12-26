@@ -38,6 +38,15 @@ import { spellByKey, spellBySigil, type SpellDefinition } from './spells';
 import type { SigilId, SpellKey } from './types';
 
 export type { SpellFeedback } from './castState';
+
+export interface SpellBossTarget {
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+  readonly alive: boolean;
+  takeDamage(amount: number): number;
+}
+
 export class SpellSystem implements CastRuntime {
   readonly cooldowns: CooldownMap = createCooldowns();
   readonly casts: ActiveCast[] = [];
@@ -45,6 +54,7 @@ export class SpellSystem implements CastRuntime {
   readonly feedback: SpellFeedback;
   private readonly transients: Transient[] = [];
   private readonly arcs: ArcSystem;
+  private boss: SpellBossTarget | null = null;
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -56,9 +66,34 @@ export class SpellSystem implements CastRuntime {
     this.feedback = feedback;
     this.arcs = new ArcSystem(
       scene,
-      (arc, dummy) => this.dealDamage(dummy, CONFIG.magic.arc.damage, arc.x, arc.z, 0xbfe9ff),
-      (x, z) => this.feedback.impact(0.28, x, 1.35, z),
+      (arc, dummy) => {
+        const dmg = CONFIG.magic.arc.damage * (arc.empowered ? 2.4 : 1);
+        const tint = arc.empowered ? 0xffd275 : 0xbfe9ff;
+        this.dealDamage(dummy, dmg, arc.x, arc.z, tint);
+        if (arc.empowered) this.feedback.status('RESONANCE BOLT');
+      },
+      (x, z) => this.feedback.impact(0.32, x, 1.35, z),
+      (arc) => {
+        if (!this.boss || !this.boss.alive) return false;
+        const hitR = this.boss.radius + (arc.empowered ? 0.85 : 0.45);
+        if (Math.hypot(arc.x - this.boss.x, arc.z - this.boss.z) > hitR) return false;
+        const dmg = CONFIG.magic.arc.damage * (arc.empowered ? 2.4 : 1);
+        this.boss.takeDamage(dmg);
+        if (arc.empowered) this.feedback.status('RESONANCE BOLT');
+        return true;
+      },
     );
+  }
+
+  setBoss(boss: SpellBossTarget | null): void {
+    this.boss = boss;
+  }
+
+  dealAreaDamage(x: number, z: number, radius: number, amount: number): void {
+    if (!this.boss || !this.boss.alive || amount <= 0) return;
+    if (Math.hypot(this.boss.x - x, this.boss.z - z) <= radius + this.boss.radius) {
+      this.boss.takeDamage(amount);
+    }
   }
 
   fireArc(aimX: number, aimZ: number, player: PlayerState): void {

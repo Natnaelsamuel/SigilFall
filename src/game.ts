@@ -11,7 +11,10 @@ import { createPlayerView } from './core/player';
 import { PostFx } from './core/postFx';
 import { createSky } from './core/sky';
 import { CombatField } from './enemies/combatField';
+import { damageEnemy } from './enemies/enemy';
+import { HollowMagusBoss } from './enemies/hollowMagus';
 import { computeAimPoint } from './magic/aim';
+import { ArcaneTricks } from './magic/arcaneTricks';
 import { matchStroke, recognizeStroke } from './magic/recognizer';
 import { SPELLS, spellByKey } from './magic/spells';
 import { SpellSystem } from './magic/spellSystem';
@@ -63,9 +66,31 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
 
   let spellSystem!: SpellSystem;
   let deathOverlay!: DeathOverlay;
+  let boss!: HollowMagusBoss;
+  let arcaneTricks!: ArcaneTricks;
   let dead = false;
+  let won = false;
   let started = false;
   let runPending = true;
+  let victoryTimer: number | null = null;
+
+  const applyPlayerDamage = (damage: number, sourceX: number, sourceZ: number): void => {
+    if (dead || won) return;
+    const applied = damagePlayer(health, damage, isDashInvulnerable(player));
+    if (applied <= 0) return;
+    playerView.playHit();
+    hud.flashHurt();
+    postFx.pulseImpact(Math.min(0.85, 0.28 + damage / 40));
+    postFx.shockwave(sourceX, 1.2, sourceZ, 0.3);
+    cameraRig.addShake(0.4 + damage / 30);
+    if (health.hp <= 0) {
+      dead = true;
+      strokeCanvas.clear();
+      deathOverlay.show(combat.waveNumber, combat.totalWaves);
+      hud.showStatus('YOU FELL');
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+  };
 
   const feedback = {
     impact(strength: number, x: number, y: number, z: number) {
@@ -78,6 +103,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     },
     combo(name: string) {
       hud.showCombo(name);
+      if (boss?.alive && boss.awakened) boss.breakShieldByCombo(name);
     },
     status(text: string) {
       hud.showStatus(text);
@@ -87,23 +113,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
   const combat = new CombatField(
     scene,
     {
-      onPlayerHit(damage, sourceX, sourceZ) {
-        if (dead) return;
-        const applied = damagePlayer(health, damage, isDashInvulnerable(player));
-        if (applied <= 0) return;
-        playerView.playHit();
-        hud.flashHurt();
-        postFx.pulseImpact(Math.min(0.85, 0.28 + damage / 40));
-        postFx.shockwave(sourceX, 1.2, sourceZ, 0.3);
-        cameraRig.addShake(0.4 + damage / 30);
-        if (health.hp <= 0) {
-          dead = true;
-          strokeCanvas.clear();
-          deathOverlay.show(combat.waveNumber, combat.totalWaves);
-          hud.showStatus('YOU FELL');
-          if (document.pointerLockElement) document.exitPointerLock();
-        }
-      },
+      onPlayerHit: applyPlayerDamage,
       onWaveStarted(wave, totalWaves, enemyCount) {
         hud.showWaveBanner(`Wave ${wave}`, `${enemyCount} enemies approach · ${wave} / ${totalWaves}`);
       },
@@ -117,7 +127,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
         }
       },
       onAllWavesCleared() {
-        hud.showStatus('The Hollow Warden stirs…');
+        boss.awaken();
       },
       onShotAbsorbed(x, z) {
         postFx.pulseImpact(0.14);
@@ -131,15 +141,79 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     },
   );
 
-  const makeSpellSystem = (): SpellSystem =>
-    new SpellSystem(scene, combat.enemies, feedback, Math.min(window.devicePixelRatio || 1, 2));
+  boss = new HollowMagusBoss(scene, {
+    onPlayerHit: applyPlayerDamage,
+    onSummonHusks(count, x, z) {
+      combat.summonHusks(count, x, z);
+    },
+    onImpact(strength, x, y, z) {
+      feedback.impact(strength, x, y, z);
+    },
+    onBanner(title, subtitle) {
+      hud.showWaveBanner(title, subtitle);
+    },
+    onStatus(text) {
+      hud.showStatus(text);
+    },
+    onPhase2Eclipse() {
+      arena.userData.setBrazierMood?.('eclipse');
+      sky.userData.setEclipse?.(true);
+    },
+    onDefeated() {
+      won = true;
+      victoryTimer = window.setTimeout(() => {
+        if (!won) return;
+        strokeCanvas.clear();
+        deathOverlay.showVictory(combat.waveNumber, combat.totalWaves);
+        if (document.pointerLockElement) document.exitPointerLock();
+      }, 2400);
+    },
+  });
+
+  arcaneTricks = new ArcaneTricks(scene, {
+    onDamageArea(x, z, radius, damage, tint) {
+      for (const enemy of combat.enemies) {
+        if (!enemy.alive) continue;
+        if (Math.hypot(enemy.x - x, enemy.z - z) <= radius) {
+          damageEnemy(enemy, damage, x, z, tint, {
+            lifted: enemy.liftY > 0.05,
+            grabbed: enemy.grabbed,
+            timeFrozen: spellSystem.isFrozen(enemy),
+          });
+        }
+      }
+      if (boss.alive && Math.hypot(boss.x - x, boss.z - z) <= radius + boss.radius) {
+        boss.takeDamage(damage);
+      }
+    },
+    onClearProjectiles(x, z, radius) {
+      return combat.clearShotsInRadius(x, z, radius) + boss.clearSkullsInRadius(x, z, radius);
+    },
+    onImpact(strength, x, y, z) {
+      feedback.impact(strength, x, y, z);
+    },
+    onStatus(text) {
+      hud.showStatus(text);
+    },
+  });
+
+  const makeSpellSystem = (): SpellSystem => {
+    const sys = new SpellSystem(scene, combat.enemies, feedback, Math.min(window.devicePixelRatio || 1, 2));
+    sys.setBoss(boss);
+    return sys;
+  };
   spellSystem = makeSpellSystem();
 
   deathOverlay = new DeathOverlay(() => restart());
 
   function restart(): void {
-    if (!dead) return;
+    if (!dead && !won) return;
+    if (victoryTimer !== null) {
+      window.clearTimeout(victoryTimer);
+      victoryTimer = null;
+    }
     dead = false;
+    won = false;
     deathOverlay.hide();
     Object.assign(player, createPlayerState());
     health = createPlayerHealth();
@@ -147,6 +221,10 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     spellSystem.dispose();
     spellSystem = makeSpellSystem();
     combat.reset();
+    boss.reset();
+    arcaneTricks.reset();
+    arena.userData.setBrazierMood?.('normal');
+    sky.userData.setEclipse?.(false);
     strokeCanvas.clear();
     runPending = true;
     input.requestLock();
@@ -162,7 +240,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     const { dx, dy } = input.consumeMouseDelta();
     if (input.locked) cameraRig.addLook(dx, dy);
 
-    const active = input.locked && !dead;
+    const active = input.locked && !dead && !won;
     if (active && runPending) {
       runPending = false;
       started = true;
@@ -186,8 +264,25 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     const dash = active && input.consumePress('Space');
     if (active) {
       tickPlayerHealth(health, worldDt);
+      const preX = player.x;
+      const preZ = player.z;
       const dashed = updatePlayer(player, { x: moveX, z: moveZ, dash }, worldDt);
-      if (dashed) cameraRig.kick();
+      if (dashed) {
+        cameraRig.kick();
+        arcaneTricks.spawnDashWake(preX, preZ, player.dashDirX, player.dashDirZ);
+      }
+      if (boss.alive) {
+        const bdx = player.x - boss.x;
+        const bdz = player.z - boss.z;
+        const bdist = Math.hypot(bdx, bdz);
+        const minBossDist = boss.radius + 0.55;
+        if (bdist < minBossDist) {
+          const nx = bdist > 0.001 ? bdx / bdist : 0;
+          const nz = bdist > 0.001 ? bdz / bdist : 1;
+          player.x = boss.x + nx * minBossDist;
+          player.z = boss.z + nz * minBossDist;
+        }
+      }
     }
 
     cameraRig.update(dt, player.x, player.z);
@@ -244,6 +339,14 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     }
 
     if (active) {
+      if (input.consumePress('KeyQ')) {
+        if (arcaneTricks.triggerAegisPulse(player.x, player.z)) {
+          playerView.playCast('skybreak');
+        }
+      }
+      if (input.consumePress('KeyB') && boss.alive && !boss.awakened) {
+        boss.awaken();
+      }
       for (const spell of SPELLS) {
         if (input.consumePress(`Digit${spell.id}`)) {
           if (spellSystem.cast(spell.key, aim.x, aim.z, player)) {
@@ -259,8 +362,12 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
 
     if (active) {
       spellSystem.update(worldDt, elapsed, player);
+      arcaneTricks.update(worldDt, elapsed);
       combat.update(worldDt, elapsed, player, camera, true);
+    } else if (won) {
+      arcaneTricks.update(worldDt, elapsed);
     }
+    boss.update(dead ? 0 : active || won ? worldDt : dt * 0.2, elapsed, player, spellSystem.getSingularityPullZones());
     arena.userData.update?.(elapsed);
     sky.userData.update?.(elapsed);
     playerView.sync(player, dead ? 0 : active ? worldDt : dt, elapsed);
@@ -271,7 +378,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     hud.update({
       locked: input.locked,
       started,
-      dead,
+      dead: dead || won,
       health: health.hp,
       maxHealth: health.maxHp,
       wave: snapshot.wave,
@@ -282,6 +389,8 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       cooldowns: spellSystem.cooldowns,
       slowScale,
       drawing,
+      aegisCooldown: arcaneTricks.aegisCooldown,
+      boss: boss.hudSnapshot(),
     });
     perf.update();
   });

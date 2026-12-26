@@ -18,30 +18,30 @@ export class ArcView {
   private readonly trailA: THREE.Mesh;
   private readonly trailB: THREE.Mesh;
 
-  constructor() {
+  constructor(private readonly empowered = false) {
     this.bladeMat = createEnergyMaterial({
-      colorA: 0x4fb6ff,
-      colorB: 0xdff8ff,
-      intensity: 3.6,
+      colorA: empowered ? 0xff9f3a : 0x4fb6ff,
+      colorB: empowered ? 0xfff3c4 : 0xdff8ff,
+      intensity: empowered ? 4.8 : 3.6,
       opacity: 1,
       noiseScale: 3.2,
-      scroll: 2.4,
+      scroll: empowered ? 3.2 : 2.4,
       edge: 1.3,
     });
     this.coreMat = createEnergyMaterial({
-      colorA: 0x9fe8ff,
+      colorA: empowered ? 0xffd275 : 0x9fe8ff,
       colorB: 0xffffff,
-      intensity: 4.8,
+      intensity: empowered ? 6.0 : 4.8,
       opacity: 1,
       noiseScale: 4.2,
-      scroll: 2.8,
+      scroll: empowered ? 3.6 : 2.8,
       edge: 0.6,
     });
     this.trailMat = createEnergyMaterial({
-      colorA: 0x2f7fff,
-      colorB: 0xbff4ff,
-      intensity: 2.4,
-      opacity: 0.55,
+      colorA: empowered ? 0x5fe8ff : 0x2f7fff,
+      colorB: empowered ? 0xffe9b0 : 0xbff4ff,
+      intensity: empowered ? 3.4 : 2.4,
+      opacity: empowered ? 0.72 : 0.55,
       noiseScale: 3.0,
       scroll: 1.6,
       edge: 0.8,
@@ -58,10 +58,7 @@ export class ArcView {
     this.trailA.position.x = -0.5;
     this.trailB.position.x = -0.95;
     this.group.add(this.trailB, this.trailA, this.blade, this.core);
-
-    const light = new THREE.PointLight(0x9fe8ff, 8, 10, 2);
-    light.position.y = 0.2;
-    this.group.add(light);
+    if (empowered) this.group.scale.setScalar(1.65);
   }
 
   sync(arc: ArcProjectile, elapsed: number): void {
@@ -69,7 +66,7 @@ export class ArcView {
     this.group.position.set(arc.x, 1.35, arc.z);
     this.group.rotation.y = arc.heading - Math.PI / 2;
 
-    const pulse = 1 + Math.sin(elapsed * 22) * 0.08;
+    const pulse = (this.empowered ? 1.05 : 1) + Math.sin(elapsed * 22) * 0.08;
     this.blade.rotation.z = elapsed * 11;
     this.core.rotation.z = elapsed * 11;
     this.blade.scale.setScalar(pulse);

@@ -150,6 +150,44 @@ export class CombatField {
     this.shotView.sync(this.shots.shots, elapsed);
   }
 
+  /** Summons extra Husks near a target point (used by Hollow Magus Forbidden Passage). */
+  summonHusks(count: number, x: number, z: number): void {
+    const cap = 10;
+    let alive = this.countAlive();
+    for (let i = 0; i < count && alive < cap; i++) {
+      const a = (i / Math.max(1, count)) * Math.PI * 2 + this.spawnIndex * 0.7;
+      const sx = x + Math.cos(a) * 2.2;
+      const sz = z + Math.sin(a) * 2.2;
+      const clampedR = CONFIG.arena.playRadius - 1.2;
+      const d = Math.hypot(sx, sz);
+      const px = d > clampedR ? (sx / d) * clampedR : sx;
+      const pz = d > clampedR ? (sz / d) * clampedR : sz;
+      const enemy = createEnemy('husk', this.nextId++, px, pz);
+      this.enemies.push(enemy);
+      const view = createEnemyView(enemy);
+      this.views.set(enemy.id, view);
+      this.scene.add(view.group);
+      this.spawnIndex++;
+      alive++;
+    }
+  }
+
+  /** Clears enemy Spitter projectiles inside a radius (used by Aegis Pulse). */
+  clearShotsInRadius(x: number, z: number, radius: number): number {
+    let cleared = 0;
+    const shots = this.shots.shots;
+    for (let i = shots.length - 1; i >= 0; i--) {
+      const shot = shots[i];
+      if (!shot.active) continue;
+      if (Math.hypot(shot.x - x, shot.z - z) <= radius) {
+        shot.active = false;
+        this.callbacks.onShotAbsorbed(shot.x, shot.z);
+        cleared++;
+      }
+    }
+    return cleared;
+  }
+
   private countAlive(): number {
     let count = 0;
     for (const enemy of this.enemies) if (enemy.alive) count++;

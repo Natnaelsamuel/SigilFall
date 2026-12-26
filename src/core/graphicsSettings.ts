@@ -51,7 +51,7 @@ export class GraphicsSettings {
 
   private apply(): void {
     const high = this.current === 'high';
-    const pixelRatio = high ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+    const pixelRatio = high ? Math.min(window.devicePixelRatio || 1, 1.35) : 1;
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = high;

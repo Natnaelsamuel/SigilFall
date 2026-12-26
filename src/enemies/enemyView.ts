@@ -8,6 +8,26 @@ auraGeometry.rotateX(-Math.PI / 2);
 const eyeGeometry = new THREE.SphereGeometry(0.045, 6, 6);
 const fallbackBodyGeometry = new THREE.CylinderGeometry(0.3, 0.46, 1.8, 7);
 const fallbackHeadGeometry = new THREE.IcosahedronGeometry(0.26, 0);
+const shadowGeometry = new THREE.PlaneGeometry(1.85, 1.85);
+shadowGeometry.rotateX(-Math.PI / 2);
+let sharedShadowTexture: THREE.CanvasTexture | null = null;
+
+function getSharedShadowTexture(): THREE.CanvasTexture {
+  if (!sharedShadowTexture) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d')!;
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+    grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.34)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    sharedShadowTexture = new THREE.CanvasTexture(canvas);
+  }
+  return sharedShadowTexture;
+}
 const barBgGeometry = new THREE.PlaneGeometry(1.2, 0.14);
 const barFillGeometry = new THREE.PlaneGeometry(1.12, 0.08);
 barFillGeometry.translate(0.56, 0, 0);
@@ -38,15 +58,29 @@ export function createEnemyView(enemy: EnemyState): EnemyView {
   const auraMaterial = new THREE.MeshBasicMaterial({
     color: visual.aura,
     transparent: true,
-    opacity: 0.4,
+    opacity: 0.12,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
   const aura = new THREE.Mesh(auraGeometry, auraMaterial);
-  aura.position.y = 0.035;
-  aura.scale.setScalar(visual.scale);
+  aura.position.y = 0.03;
+  aura.scale.setScalar(visual.scale * 0.92);
   group.add(aura);
+
+  // Shared contact shadow geometry/texture avoids mid-combat GPU texture uploads.
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: getSharedShadowTexture(),
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const shadowDisc = new THREE.Mesh(shadowGeometry, shadowMat);
+  shadowDisc.position.y = 0.022;
+  shadowDisc.scale.setScalar(visual.scale);
+  group.add(shadowDisc);
 
   const eyeMaterial = new THREE.MeshBasicMaterial({
     color: glowColor.clone().multiplyScalar(2.2),
@@ -124,9 +158,11 @@ export function createEnemyView(enemy: EnemyState): EnemyView {
         harvestman = spawnHarvestmanInstance(gltf, enemy.id, {
           tint: visual.tint,
           emissive: visual.glow,
-          emissiveIntensity: 0.35,
+          emissiveIntensity: 0,
         });
         fallback.visible = false;
+        // Hide glowing cartoon eye spheres so the Harvestman's real hollow face reads clearly.
+        eyes.visible = false;
         figure.add(harvestman.root);
       })
       .catch((err) => {
@@ -191,7 +227,8 @@ export function createEnemyView(enemy: EnemyState): EnemyView {
         }
         if (harvestman.material) {
           harvestman.material.emissive.copy(glowColor).lerp(tint, flash);
-          harvestman.material.emissiveIntensity = 0.35 + flash * 2.5 + windup * 0.4;
+          // Realistic dark PBR flesh at rest: only glow briefly on hit or slight telegraph on windup.
+          harvestman.material.emissiveIntensity = flash * 1.45 + windup * 0.14;
         }
         harvestman.update(step);
       } else {
@@ -199,19 +236,21 @@ export function createEnemyView(enemy: EnemyState): EnemyView {
         else if (state.liftY > 0.12) figure.rotation.y += step * 4.2;
         else figure.rotation.y = THREE.MathUtils.damp(figure.rotation.y, 0, 16, step);
         fallbackMaterial.emissive.copy(glowColor).lerp(tint, flash);
-        fallbackMaterial.emissiveIntensity = 0.25 + flash * 2.4 + windup * 0.3;
+        fallbackMaterial.emissiveIntensity = flash * 1.6 + windup * 0.18;
       }
 
-      auraMaterial.color.setHex(visual.aura).lerp(WARN_COLOR, windup * 0.75);
+      auraMaterial.color.setHex(visual.aura).lerp(WARN_COLOR, windup * 0.8);
       const aliveFade = state.alive ? 1 : Math.max(0, state.deadTimer / CONFIG.enemies.deathDuration);
-      auraMaterial.opacity = (0.26 + 0.08 * Math.sin(elapsed * 3 + state.id) + flash * 0.3 + windup * 0.3) * aliveFade;
-      aura.scale.setScalar(state.scale * (1 + windup * 0.16 + flash * 0.08));
+      auraMaterial.opacity = (0.07 + 0.03 * Math.sin(elapsed * 2.5 + state.id) + flash * 0.25 + windup * 0.32) * aliveFade;
+      aura.scale.setScalar(state.scale * (0.9 + windup * 0.16 + flash * 0.06));
+      shadowMat.opacity = aliveFade;
+      shadowDisc.scale.setScalar(state.scale * Math.max(0.45, 1 - state.liftY * 0.12));
 
-      eyeColor.copy(glowColor).multiplyScalar(2.2 + windup * 0.9 + flash * 0.6);
+      eyeColor.copy(glowColor).multiplyScalar(1.4 + windup * 0.6 + flash * 0.4);
       eyeMaterial.color.copy(eyeColor);
-      eyeMaterial.opacity = 0.92 * aliveFade;
-      eyes.visible = aliveFade > 0.01;
-      eyes.scale.setScalar(1 + windup * 0.25);
+      eyeMaterial.opacity = 0.85 * aliveFade;
+      eyes.visible = !harvestman && aliveFade > 0.01;
+      eyes.scale.setScalar(1 + windup * 0.2);
 
       barGroup.visible = false;
       if (state.alive && showBars) {
@@ -236,6 +275,7 @@ export function createEnemyView(enemy: EnemyState): EnemyView {
       disposed = true;
       harvestman?.material?.dispose();
       auraMaterial.dispose();
+      shadowMat.dispose();
       eyeMaterial.dispose();
       fallbackMaterial.dispose();
       barBgMaterial.dispose();
