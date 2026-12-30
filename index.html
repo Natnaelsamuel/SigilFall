@@ -49,42 +49,11 @@
         <p class="menu-sub">A ruined temple adrift in the night</p>
 
         <div class="menu-cta-wrap">
-          <span class="menu-cta">Enter Sanctuary</span>
-          <span class="menu-cta-hint">Click anywhere to begin</span>
+          <button type="button" class="menu-cta" id="enter-game">Enter Sanctuary</button>
+          <button type="button" class="open-tree"><b>T</b> Magic Tree <span class="tree-badge"></span></button>
         </div>
 
-        <div class="menu-sigils" aria-label="Spells">
-          <div class="sigil-chip" style="--chip: #ff8b47">
-            <svg viewBox="0 0 24 24" fill="none"><polygon points="12,3 21,20 3,20" stroke="currentColor" stroke-width="1.6" /></svg>
-            <span class="sigil-name">Starfall</span>
-            <span class="sigil-key">1</span>
-          </div>
-          <div class="sigil-chip" style="--chip: #9c7cff">
-            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.6" /><circle cx="12" cy="12" r="3" fill="currentColor" /></svg>
-            <span class="sigil-name">Singularity</span>
-            <span class="sigil-key">2</span>
-          </div>
-          <div class="sigil-chip" style="--chip: #5ce6ff">
-            <svg viewBox="0 0 24 24" fill="none"><polyline points="4,6 15,6 8,13 20,13 11,21" stroke="currentColor" stroke-width="1.6" /></svg>
-            <span class="sigil-name">Stormstep</span>
-            <span class="sigil-key">3</span>
-          </div>
-          <div class="sigil-chip" style="--chip: #d4a66a">
-            <svg viewBox="0 0 24 24" fill="none"><rect x="4.5" y="4.5" width="15" height="15" stroke="currentColor" stroke-width="1.6" /></svg>
-            <span class="sigil-name">Titan Hand</span>
-            <span class="sigil-key">4</span>
-          </div>
-          <div class="sigil-chip" style="--chip: #8fd4ff">
-            <svg viewBox="0 0 24 24" fill="none"><polyline points="4,5 12,20 20,5" stroke="currentColor" stroke-width="1.6" /></svg>
-            <span class="sigil-name">Time Fracture</span>
-            <span class="sigil-key">5</span>
-          </div>
-          <div class="sigil-chip" style="--chip: #7effd4">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M12 12m-2 0a2 2 0 1 0 4 0a4 4 0 1 0 -8 0a6 6 0 1 0 12 0a8 8 0 1 0 -16 0" stroke="currentColor" stroke-width="1.4" /></svg>
-            <span class="sigil-name">Skybreak</span>
-            <span class="sigil-key">6</span>
-          </div>
-        </div>
+        <div class="menu-sigils" aria-label="Spell upgrades"></div>
 
         <p class="menu-controls">
           <b>WASD</b> move <span>·</span> <b>Mouse</b> look <span>·</span> <b>Space</b> dash (Wake) <span>·</span> <b>Q</b> Aegis <span>·</span> <b>LMB</b> Arc (3rd Resonance) <span>·</span> Hold <b>RMB</b> sigil <span>·</span> <b>Esc</b> pause <span>·</span> <b>B</b> summon boss
@@ -130,6 +99,11 @@
         <div class="health-track"><div id="player-health-fill" class="health-fill"></div></div>
         <span id="player-health-text" class="health-text">100 / 100</span>
       </div>
+      <div class="xp-hud">
+        <div><strong id="xp-level"></strong><span id="xp-text"></span><span id="xp-points"></span></div>
+        <div class="xp-track"><i id="xp-fill"></i></div>
+        <div id="xp-announcement" role="status"></div>
+      </div>
       <div id="wave-counter" class="wave-counter"></div>
       <div id="boss-hud" class="boss-hud hidden">
         <div class="boss-head">
@@ -169,10 +143,46 @@
         <p class="death-kicker">The sanctuary claims another</p>
         <h2 class="death-title">You Fell</h2>
         <p id="death-wave" class="death-sub">Fell on Wave 1 of 5</p>
+        <p id="run-xp"></p>
         <button id="restart-button" class="death-button" type="button">Rise Again</button>
+        <button type="button" class="open-tree"><b>T</b> Magic Tree <span class="tree-badge"></span></button>
         <p class="death-hint">Press <b>R</b> or click to restart instantly</p>
       </div>
     </div>
+    <dialog id="magic-tree" aria-labelledby="tree-title">
+      <div class="tree-layout">
+        <header class="tree-head">
+          <div><small>Sigilfall</small><h2 id="tree-title">Magic Tree</h2></div>
+          <div class="tree-progress">
+            <div><strong id="tree-level"></strong><span id="tree-xp"></span></div>
+            <div class="xp-track"><i id="tree-fill"></i></div>
+          </div>
+          <strong id="tree-points" aria-live="polite"></strong>
+          <button id="tree-close" type="button" autofocus></button>
+        </header>
+        <div class="tree-body">
+          <section class="constellations" aria-label="Spell constellations">
+            <div id="star-chart"></div>
+            <div class="tree-legend"><span>Learned</span><span>Unlearned</span><span>Locked</span></div>
+          </section>
+          <section id="branch" aria-label="Selected spell">
+            <div class="branch-head">
+              <div id="tree-glyph"></div>
+              <div><small id="tree-sigil"></small><h3 id="branch-name"></h3></div>
+            </div>
+            <p id="tree-combo"></p>
+            <div id="tree-options"></div>
+            <button type="button" id="learn-talent"></button>
+            <span id="tree-hint" role="status"></span>
+          </section>
+        </div>
+        <footer class="tree-foot">
+          <span id="save-status"></span>
+          <span id="wave-boon"></span>
+          <button type="button" id="refund"></button>
+        </footer>
+      </div>
+    </dialog>
     <div id="lab-ui" class="hidden">
       <div class="lab-head">
         <span class="lab-kicker">Sigilfall</span>

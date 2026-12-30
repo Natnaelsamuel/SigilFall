@@ -6,6 +6,7 @@ import type { ShotPullZone } from '../enemies/enemyShots';
 import type { DummyState } from '../enemies/dummy';
 import type { LabEffectContext, LabEffectHandle } from '../fx/lab/labTypes';
 import { SpellLights } from '../fx/spellLights';
+import { talentsFor, type Profile } from '../progression/profile';
 import { directionTo } from './aim';
 import { EffectPool } from './effectPool';
 import { ArcSystem } from './arcSystem';
@@ -63,6 +64,9 @@ export interface SpellBossTarget {
 
 export class SpellSystem implements CastRuntime {
   readonly cooldowns: CooldownMap = createCooldowns();
+  readonly cooldownTotals: CooldownMap = { ...CONFIG.magic.cooldowns };
+  private clearedWaves = 0;
+  private profile: Profile = { xp: 0, learned: [] };
   readonly casts: ActiveCast[] = [];
   readonly dummies: DummyState[];
   readonly feedback: SpellFeedback;
@@ -109,6 +113,24 @@ export class SpellSystem implements CastRuntime {
     this.boss = boss;
   }
 
+  setProfile(profile: Profile): void {
+    this.profile = profile;
+  }
+
+  get cooldownBonus(): number {
+    return this.clearedWaves * CONFIG.progression.cooldownPercentPerWave;
+  }
+
+  onWaveCleared(wave: number): void {
+    if (wave <= this.clearedWaves || wave > CONFIG.enemies.waves.length) return;
+    this.clearedWaves = wave;
+    for (const key of Object.keys(this.cooldowns) as SpellKey[]) {
+      const duration = CONFIG.magic.cooldowns[key] * (1 - this.cooldownBonus / 100);
+      this.cooldowns[key] *= duration / this.cooldownTotals[key];
+      this.cooldownTotals[key] = duration;
+    }
+  }
+
   // Combo notifications can precede their impacts by seconds. Only an actual
   // hit opens the shield, and the breaking hit counts in the damage window.
   dealAreaDamage(x: number, z: number, radius: number, amount: number, combo?: string): void {
@@ -126,8 +148,10 @@ export class SpellSystem implements CastRuntime {
     const dot = (this.boss.x - cast.stormStartX) * dx + (this.boss.z - cast.stormStartZ) * dz;
     const t = THREE.MathUtils.clamp(dot / Math.max(0.001, dx * dx + dz * dz), 0, 1);
     const cfg = CONFIG.magic.stormstep;
+    const improved = CONFIG.progression.talents.stormstep;
     this.dealAreaDamage(cast.stormStartX + dx * t, cast.stormStartZ + dz * t,
-      cfg.corridor, cfg.damage, cast.chained ? COMBO_NAMES.chainTempest : undefined);
+      cast.talents.reach ? improved.corridor : cfg.corridor,
+      cast.talents.power ? improved.damage : cfg.damage, cast.chained ? COMBO_NAMES.chainTempest : undefined);
   }
 
   fireArc(aimX: number, aimZ: number, player: PlayerState): void {
@@ -176,7 +200,7 @@ export class SpellSystem implements CastRuntime {
         configureSkybreak(this.spawn(spell, aim.x, aim.z, 0, 1), this);
         break;
     }
-    startCooldown(this.cooldowns, key);
+    startCooldown(this.cooldowns, key, this.cooldownTotals);
     this.feedback.status(spell.name);
     this.sounds?.cast?.(key);
     return true;
@@ -244,6 +268,8 @@ export class SpellSystem implements CastRuntime {
     }
     this.transients.length = 0;
     Object.assign(this.cooldowns, createCooldowns());
+    Object.assign(this.cooldownTotals, CONFIG.magic.cooldowns);
+    this.clearedWaves = 0;
     this.arcs.reset();
   }
 
@@ -276,12 +302,13 @@ export class SpellSystem implements CastRuntime {
     for (const cast of this.casts) {
       if (cast.key !== 'singularity' || cast.supernova) continue;
       if (cast.time >= cfg.pullStart && cast.time < cfg.burstTime) {
+        const shots = cast.talents.reach ? CONFIG.progression.talents.singularity : cfg;
         zones.push({
           x: cast.x,
           z: cast.z,
           radius: cfg.pullRadius,
-          absorbRadius: cfg.shotAbsorbRadius,
-          pullSpeed: cfg.shotPullSpeed,
+          absorbRadius: shots.shotAbsorbRadius,
+          pullSpeed: shots.shotPullSpeed,
         });
       } else if (cast.time >= cfg.burstTime && cast.time < cfg.burstTime + cfg.shotBurstWindow) {
         zones.push({
@@ -335,6 +362,7 @@ export class SpellSystem implements CastRuntime {
     const zones: FractureZone[] = fractures.map((cast) => ({
       x: cast.x,
       z: cast.z,
+      radius: CONFIG.magic.timeFracture.radius * cast.scale,
       time: cast.time,
       shatterTime: CONFIG.magic.timeFracture.shatterTime,
       shattered: cast.shattered,
@@ -371,6 +399,14 @@ export class SpellSystem implements CastRuntime {
   }
 
   private spawn(spell: SpellDefinition, x: number, z: number, yaw: number, scale: number): ActiveCast {
+    // Freeze choices at cast time so learning mid-flight only affects future spells.
+    const talents = talentsFor(this.profile, spell.key);
+    if (talents.reach) {
+      const upgrades = CONFIG.progression.talents;
+      if (spell.key === 'starfall') scale = upgrades.starfall.radius / CONFIG.magic.starfall.radius;
+      if (spell.key === 'timeFracture') scale = upgrades.timeFracture.radius / CONFIG.magic.timeFracture.radius;
+      if (spell.key === 'skybreak') scale = upgrades.skybreak.radiusScale;
+    }
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
     const ctx: LabEffectContext = {
@@ -390,6 +426,7 @@ export class SpellSystem implements CastRuntime {
     this.scene.add(handle.group);
     handle.update(0, 0);
     const cast = baseCast(spell, x, z, yaw, scale, handle);
+    cast.talents = talents;
     this.casts.push(cast);
     return cast;
   }

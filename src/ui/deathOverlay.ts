@@ -23,7 +23,8 @@ export class DeathOverlay {
       if (this.visible) onRestart();
     });
     window.addEventListener('keydown', (event) => {
-      if (!this.visible || event.repeat) return;
+      if (!this.visible || event.repeat || document.querySelector('dialog[open]')) return;
+      if (event.code === 'Enter' && event.target instanceof HTMLButtonElement) return;
       if (event.code === 'KeyR' || event.code === 'Enter') {
         event.preventDefault();
         onRestart();

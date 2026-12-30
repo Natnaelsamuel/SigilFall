@@ -33,7 +33,8 @@ body {
   opacity: 0;
 }
 .pause-panel,
-.paused .menu-frame > :is(.menu-kicker, .menu-title, .menu-sub, .menu-cta-wrap, .menu-crest) {
+.paused .menu-frame > :is(.menu-kicker, .menu-title, .menu-sub, .menu-crest),
+.paused #enter-game {
   display: none;
 }
 .paused .pause-panel {
@@ -179,13 +180,16 @@ body {
 }
 .menu-cta-wrap {
   display: flex;
-  flex-direction: column;
+  justify-content: center;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
   margin-bottom: 1.7rem;
 }
 .menu-cta {
   display: inline-block;
+  pointer-events: auto;
+  cursor: pointer;
   padding: 0.72rem 2.2rem;
   font-family: 'Cinzel', Georgia, serif;
   font-size: 0.92rem;
@@ -199,12 +203,6 @@ body {
   clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
   box-shadow: 0 0 24px rgba(80, 210, 255, 0.28), inset 0 0 16px rgba(100, 220, 255, 0.18);
   animation: ctaGlow 2.4s ease-in-out infinite;
-}
-.menu-cta-hint {
-  font-size: 0.62rem;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: #82a0c7;
 }
 @keyframes ctaGlow {
   0%,
@@ -231,6 +229,9 @@ body {
   }
 }
 .sigil-chip {
+  pointer-events: auto;
+  cursor: pointer;
+  font: inherit;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -244,7 +245,15 @@ body {
   backdrop-filter: blur(6px);
   color: var(--chip);
 }
+.sigil-chip:is(:hover, :focus-visible) {
+  border-color: var(--chip);
+  box-shadow: inset 0 0 18px color-mix(in srgb, var(--chip) 24%, transparent);
+}
 .sigil-chip svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
   width: 22px;
   height: 22px;
   filter: drop-shadow(0 0 6px var(--chip));

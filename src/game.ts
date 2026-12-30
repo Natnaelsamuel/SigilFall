@@ -21,6 +21,7 @@ import { ArcaneTricks } from './magic/arcaneTricks';
 import { SigilFocus } from './magic/sigilFocus';
 import { SPELLS } from './magic/spells';
 import { SpellSystem } from './magic/spellSystem';
+import type { SpellKey } from './magic/types';
 import {
   createPlayerHealth,
   damagePlayer,
@@ -31,6 +32,9 @@ import {
 } from './player/health';
 import { DeathOverlay } from './ui/deathOverlay';
 import { Hud } from './ui/hud';
+import { MagicTree } from './ui/magicTree';
+import { gainXp, progress, type Profile } from './progression/profile';
+import { LocalProgress } from './progression/save';
 import type { PerfOverlay } from './ui/perfOverlay';
 import { SensitivitySlider } from './ui/sensitivity';
 
@@ -91,6 +95,25 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
   let runPending = true;
   let victoryTimer: number | null = null;
   let stepAccumulator = 0;
+  const save = new LocalProgress();
+  let runXp = 0;
+  let pendingXp = 0;
+
+  function syncProgress(profile: Profile, levelsGained = 0): void {
+    spellSystem.setProfile(profile);
+    hud.updateProgress(profile, runXp, levelsGained);
+  }
+
+  // A combo can kill a whole wave. Write the combined reward once per frame.
+  function collectXp(): void {
+    const previous = save.profile;
+    const next = gainXp(previous, pendingXp);
+    pendingXp = 0;
+    if (next === previous) return;
+    runXp += next.xp - previous.xp;
+    save.update(next);
+    syncProgress(next, progress(next).level - progress(previous).level);
+  }
 
   const applyPlayerDamage = (damage: number, sourceX: number, sourceZ: number): void => {
     if (dead || won) return;
@@ -140,8 +163,11 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
         audio.sfx.waveStart();
       },
       onWaveCleared(wave, totalWaves) {
+        pendingXp += CONFIG.progression.xp.wave;
+        spellSystem.onWaveCleared(wave);
         const healed = dead ? 0 : healOnWaveClear(health);
-        const healText = healed > 0 ? `+${healed} vitality` : 'Vitality full';
+        const vitality = healed > 0 ? `+${healed} vitality` : 'Vitality full';
+        const healText = `${vitality} · Cooldowns −${spellSystem.cooldownBonus}%`;
         if (wave < totalWaves) {
           hud.showWaveBanner(`Wave ${wave} cleared`, healText);
         } else {
@@ -160,7 +186,8 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       onEnemyHit(kind, x, z) {
         audio.sfx.enemyHit(kind, audio.spatial(x, z));
       },
-      onEnemyDeath(_kind, x, z) {
+      onEnemyDeath(kind, x, z) {
+        pendingXp += CONFIG.progression.xp[kind];
         audio.sfx.enemyDeath(audio.spatial(x, z));
       },
       onSpitterShot(x, z) {
@@ -221,10 +248,12 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       audio.sfx.bossPhase2Eclipse();
     },
     onDefeated() {
+      pendingXp += CONFIG.progression.xp.boss;
       won = true;
       focus.cancel();
       audio.sfx.bossVictory();
       victoryTimer = window.setTimeout(() => {
+        victoryTimer = null;
         if (!won) return;
         deathOverlay.showVictory(combat.waveNumber, combat.totalWaves);
         if (document.pointerLockElement) document.exitPointerLock();
@@ -271,12 +300,38 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     arcHit: (empowered, x, z) => audio.sfx.arcHit(empowered, audio.spatial(x, z)),
   });
   spellSystem.setBoss(boss);
+  syncProgress(save.profile);
   spellSystem.lights.update(graphics.quality);
   void warmup(renderer, camera, scene, spellSystem.effects)
     .catch(err => console.warn('GPU warmup failed', err));
 
   deathOverlay = new DeathOverlay(() => restart());
 
+  const tree = new MagicTree(save, syncProgress, openTree);
+  function openTree(spell?: SpellKey): void {
+    if (tree.open || victoryTimer !== null) return;
+    const playing = input.locked && !dead && !won;
+    focus.cancel();
+    clock.scale = 1;
+    if (playing) {
+      audio.setPaused(true);
+      document.exitPointerLock();
+    }
+    tree.show({
+      spell,
+      betweenRuns: !started || dead || won,
+      cooldownBonus: dead || won ? 0 : spellSystem.cooldownBonus,
+      resume: playing ? () => input.requestLock() : undefined,
+    });
+  }
+  document.querySelectorAll('.open-tree').forEach(button => button.addEventListener('click', () => openTree()));
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'KeyT' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    if (tree.open) tree.close();
+    else openTree();
+  });
+  document.getElementById('enter-game')!.addEventListener('click', () => input.requestLock());
   document.getElementById('resume')!.addEventListener('click', () => input.requestLock());
   document.getElementById('restart-run')!.addEventListener('click', restart);
   function restart(): void {
@@ -297,6 +352,8 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     playerView.reset();
     postFx.reset();
     spellSystem.reset();
+    runXp = 0;
+    syncProgress(save.profile);
     combat.reset();
     boss.reset();
     arcaneTricks.reset();
@@ -309,7 +366,9 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
 
   const dir = new THREE.Vector3();
 
+  document.getElementById('magic-tree')!.addEventListener('close', () => perf.reset());
   const loop = new Loop((dt: number, realTime: number) => {
+    if (tree.open) return;
     const { dx, dy } = input.consumeMouseDelta();
     if (input.locked) cameraRig.addLook(dx, dy);
     audio.updateListener(player.x, player.z, cameraRig.yaw);
@@ -420,6 +479,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     if (!paused && !dead) {
       boss.update(worldDt, elapsed, player, spellSystem.getSingularityPullZones());
     }
+    if (pendingXp) collectXp();
     const mood: AmbienceMood =
       !started || dead || won
         ? 'menu'
@@ -447,6 +507,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       dashCooldown: player.dashCooldown,
       dashMax: CONFIG.player.dashCooldown,
       cooldowns: spellSystem.cooldowns,
+      cooldownTotals: spellSystem.cooldownTotals,
       slowScale: clock.scale,
       drawing,
       aegisCooldown: arcaneTricks.aegisCooldown,

@@ -25,12 +25,12 @@ export function isReady(map: CooldownMap, key: SpellKey): boolean {
   return map[key] <= 0;
 }
 
-export function startCooldown(map: CooldownMap, key: SpellKey): void {
-  map[key] = CONFIG.magic.cooldowns[key];
+export function startCooldown(map: CooldownMap, key: SpellKey, totals: CooldownMap = CONFIG.magic.cooldowns): void {
+  map[key] = totals[key];
 }
 
-export function cooldownRatio(map: CooldownMap, key: SpellKey): number {
-  const total = CONFIG.magic.cooldowns[key];
+export function cooldownRatio(map: CooldownMap, key: SpellKey, totals: CooldownMap = CONFIG.magic.cooldowns): number {
+  const total = totals[key];
   if (total <= 0) return 1;
   return Math.max(0, Math.min(1, 1 - map[key] / total));
 }

@@ -1,5 +1,6 @@
 import type { DummyState } from '../enemies/dummy';
 import type { LabEffectHandle } from '../fx/lab/labTypes';
+import { NO_TALENTS, type SpellTalents } from '../progression/profile';
 import type { SpellDefinition } from './spells';
 import type { SpellKey } from './types';
 
@@ -12,6 +13,7 @@ export interface SpellFeedback {
 
 export interface ActiveCast {
   spell: SpellDefinition;
+  talents: SpellTalents;
   key: SpellKey;
   x: number;
   z: number;
@@ -21,6 +23,7 @@ export interface ActiveCast {
   handle: LabEffectHandle;
   dead: boolean;
   impacted: boolean;
+  echoed: boolean;
   holdFracture: ActiveCast | null;
   holdAt: number;
   starfallMultiplier: number;
@@ -81,6 +84,7 @@ export function baseCast(
 ): ActiveCast {
   return {
     spell,
+    talents: NO_TALENTS,
     key: spell.key,
     x,
     z,
@@ -90,6 +94,7 @@ export function baseCast(
     handle,
     dead: false,
     impacted: false,
+    echoed: false,
     holdFracture: null,
     holdAt: 0,
     starfallMultiplier: 1,

@@ -1,6 +1,20 @@
 // Balance and tuning numbers for Sigilfall.
 
 export const CONFIG = {
+  progression: {
+    xp: { husk: 10, spitter: 15, brute: 35, wave: 20, boss: 150 },
+    firstLevelXp: 60,
+    xpStep: 10,
+    cooldownPercentPerWave: 4,
+    talents: {
+      starfall: { damage: 105, radius: 6.5, echoDamage: 40, echoDelay: 0.7 },
+      singularity: { damage: 80, shotAbsorbRadius: 2.5, shotPullSpeed: 18, supernovaDamage: 180 },
+      stormstep: { damage: 50, maxTargets: 8, corridor: 3.8 },
+      titanHand: { grabDamage: 110, slamRadius: 6, aftershockDamage: 45, aftershockDelay: 0.55 },
+      timeFracture: { storedMultiplier: 3, radius: 6, shatterDamage: 40 },
+      skybreak: { damage: 70, radiusScale: 1.3, liftDamage: 30 },
+    },
+  },
   arena: {
     playRadius: 19,
     floorRadius: 20.4,

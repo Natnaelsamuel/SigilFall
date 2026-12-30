@@ -12,6 +12,7 @@ export interface SingularityZone extends Zone {
 }
 
 export interface FractureZone extends Zone {
+  radius?: number;
   time: number;
   shatterTime: number;
   shattered: boolean;
@@ -48,7 +49,7 @@ export function findStarfallFracture(
     (entry) =>
       !entry.shattered &&
       entry.time < entry.shatterTime &&
-      Math.hypot(x - entry.x, z - entry.z) <= radius,
+      Math.hypot(x - entry.x, z - entry.z) <= (entry.radius ?? radius),
   );
 }
 

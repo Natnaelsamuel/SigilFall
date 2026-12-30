@@ -1,7 +1,8 @@
 import { CONFIG } from '../config';
 import type { BossHudSnapshot } from '../enemies/hollowMagus';
-import type { CooldownMap } from '../magic/cooldowns';
+import { cooldownRatio, type CooldownMap } from '../magic/cooldowns';
 import { SPELLS, type SpellDefinition } from '../magic/spells';
+import { progress, talentsFor, type Profile } from '../progression/profile';
 
 function requireElement<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -28,6 +29,7 @@ export interface HudState {
   dashCooldown: number;
   dashMax: number;
   cooldowns: CooldownMap;
+  cooldownTotals: CooldownMap;
   slowScale: number;
   drawing: boolean;
   aegisCooldown?: number;
@@ -147,8 +149,8 @@ export class Hud {
     for (const slot of this.slots) {
       const remaining = state.cooldowns[slot.spell.key];
       const slotReady = remaining <= 0;
-      const slotRatio = slotReady ? 1 : 1 - remaining / slot.spell.cooldown;
-      slot.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, slotRatio)).toFixed(3)})`;
+      const slotRatio = cooldownRatio(state.cooldowns, slot.spell.key, state.cooldownTotals);
+      slot.fill.style.transform = `scaleX(${slotRatio.toFixed(3)})`;
       slot.root.classList.toggle('cooling', !slotReady);
       slot.root.classList.toggle('ready', slotReady);
       const nextTime = slotReady ? '' : `${remaining.toFixed(1)}s`;
@@ -199,6 +201,29 @@ export class Hud {
         this.lastBossShieldText = nextShield;
         this.bossShieldStatus.textContent = nextShield;
       }
+    }
+  }
+
+  updateProgress(profile: Profile, runXp: number, levelsGained = 0): void {
+    const { level, earned, goal, fraction, points } = progress(profile);
+    requireElement('#xp-level').textContent = `Lv ${level}`;
+    requireElement('#xp-fill').style.transform = `scaleX(${fraction})`;
+    requireElement('#xp-text').textContent = goal ? `${earned} / ${goal} XP` : 'Max level';
+    requireElement('#xp-points').textContent = points ? `[T] Tree · ${points} ◆` : '[T] Tree';
+    requireElement('#run-xp').textContent = `+${runXp} XP this run · Level ${level}`;
+    document.querySelectorAll('.tree-badge').forEach(badge => {
+      badge.textContent = points ? `${points} ◆` : `Lv ${level}`;
+    });
+    for (const { spell, root } of this.slots) {
+      const rank = Object.values(talentsFor(profile, spell.key)).filter(Boolean).length;
+      root.querySelector('.spell-key')!.textContent = `${spell.id}  ${'◆'.repeat(rank)}`;
+    }
+    if (levelsGained > 0) {
+      const message = requireElement('#xp-announcement');
+      message.textContent = `Level ${level} · +${levelsGained} ◆ · Press T`;
+      message.classList.remove('show');
+      void message.offsetWidth;
+      message.classList.add('show');
     }
   }
 

@@ -31,6 +31,11 @@ export class PerfOverlay {
     this.gpuEl.title = this.gpuEl.textContent;
   }
 
+  reset(): void {
+    this.last = performance.now();
+    this.frames = 0;
+  }
+
   update(): void {
     this.frames++;
     const now = performance.now();

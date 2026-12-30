@@ -49,12 +49,14 @@ export function selectStormstepTargets(
   dirX: number,
   dirZ: number,
   liftedIds: readonly number[],
+  upgraded = false,
 ): { targets: DummyState[]; chained: boolean } {
   const liftedSet = new Set(liftedIds);
   const lifted = dummies.filter((dummy) => dummy.alive && liftedSet.has(dummy.id));
   if (lifted.length > 0) return { targets: lifted, chained: true };
 
   const cfg = CONFIG.magic.stormstep;
+  const { corridor, maxTargets } = upgraded ? CONFIG.progression.talents.stormstep : cfg;
   const candidates: Array<{ dummy: DummyState; along: number }> = [];
   for (const dummy of dummies) {
     if (!dummy.alive) continue;
@@ -63,11 +65,11 @@ export function selectStormstepTargets(
     const along = dx * dirX + dz * dirZ;
     if (along < 0 || along > cfg.range) continue;
     const perp = Math.abs(dx * dirZ - dz * dirX);
-    if (perp > cfg.corridor + dummy.radius) continue;
+    if (perp > corridor + dummy.radius) continue;
     candidates.push({ dummy, along });
   }
   candidates.sort((a, b) => a.along - b.along || a.dummy.id - b.dummy.id);
-  return { targets: candidates.slice(0, cfg.maxTargets).map((entry) => entry.dummy), chained: false };
+  return { targets: candidates.slice(0, maxTargets).map((entry) => entry.dummy), chained: false };
 }
 
 export function selectTitanTarget(dummies: DummyState[], aimX: number, aimZ: number): DummyState | null {

@@ -66,6 +66,7 @@ export function configureStormstep(
     dir.x,
     dir.z,
     liftedIds,
+    cast.talents.reach,
   );
   cast.targets = targets;
   cast.stormStartX = player.x;
@@ -119,7 +120,7 @@ export function configureTitan(cast: ActiveCast, prep: TitanPrep, runtime: CastR
 }
 
 export function configureSkybreak(cast: ActiveCast, runtime: CastRuntime): void {
-  const radius = CONFIG.magic.skybreak.liftRadius;
+  const radius = CONFIG.magic.skybreak.liftRadius * cast.scale;
   for (const dummy of targetsInRadius(runtime.dummies, cast.x, cast.z, radius)) {
     if (runtime.isFrozen(dummy)) continue;
     cast.liftedIds.push(dummy.id);
@@ -157,12 +158,13 @@ export function performSupernova(sing: ActiveCast, runtime: CastRuntime): void {
   sing.supernova = true;
   sing.dead = true;
   const cfg = CONFIG.magic.combos;
+  const damage = sing.talents.mastery ? CONFIG.progression.talents.singularity.supernovaDamage : cfg.supernovaDamage;
   const handle = createSupernova(cfg.supernovaRadius, runtime.pixelRatio);
   runtime.addTransient(handle, SUPERNOVA_DURATION, sing.x, sing.z);
   for (const dummy of runtime.dummies) {
-    runtime.dealDamage(dummy, cfg.supernovaDamage, sing.x, sing.z, 0xffd27a);
+    runtime.dealDamage(dummy, damage, sing.x, sing.z, 0xffd27a);
   }
-  runtime.dealAreaDamage?.(sing.x, sing.z, cfg.supernovaRadius, cfg.supernovaDamage, COMBO_NAMES.supernova);
+  runtime.dealAreaDamage?.(sing.x, sing.z, cfg.supernovaRadius, damage, COMBO_NAMES.supernova);
   runtime.feedback.combo(COMBO_NAMES.supernova);
   runtime.feedback.impact(3.0, sing.x, 2, sing.z);
 }
