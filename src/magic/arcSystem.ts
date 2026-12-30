@@ -11,6 +11,7 @@ interface ActiveArc {
 
 export class ArcSystem {
   private readonly active: ActiveArc[] = [];
+  private readonly pool: ArcView[][] = [[], []];
   private readonly boltLight: THREE.PointLight;
   private shotIndex = 0;
 
@@ -32,7 +33,7 @@ export class ArcSystem {
     const nx = dirX / len;
     const nz = dirZ / len;
     while (this.active.length >= cfg.maxActive) {
-      this.active.shift()?.view.dispose();
+      this.recycle(this.active.shift()!);
     }
     const curveSign = this.shotIndex % 2 === 0 ? 1 : -1;
     // Every 3rd Arc fires a supercharged golden-cyan Resonance Bolt!
@@ -46,7 +47,7 @@ export class ArcSystem {
       curveSign,
       empowered,
     );
-    const view = new ArcView(empowered);
+    const view = this.pool[Number(empowered)].pop() ?? new ArcView(empowered);
     this.scene.add(view.group);
     view.sync(arc, 0);
     this.active.push({ arc, view });
@@ -71,7 +72,7 @@ export class ArcSystem {
       if (entry.arc.alive) {
         entry.view.sync(entry.arc, elapsed);
       } else {
-        entry.view.dispose();
+        this.recycle(entry);
         this.active.splice(i, 1);
       }
     }
@@ -85,7 +86,23 @@ export class ArcSystem {
     }
   }
 
+  private recycle({ arc, view }: ActiveArc): void {
+    view.group.removeFromParent();
+    this.pool[arc.empowered ? 1 : 0].push(view);
+  }
+
+  reset(): void {
+    for (const entry of this.active) this.recycle(entry);
+    this.active.length = 0;
+    this.boltLight.intensity = 0;
+    this.shotIndex = 0;
+  }
+
   dispose(): void {
+    for (const views of this.pool) {
+      for (const view of views) view.dispose();
+      views.length = 0;
+    }
     for (const entry of this.active) entry.view.dispose();
     this.active.length = 0;
     this.scene.remove(this.boltLight);

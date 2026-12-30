@@ -1,3 +1,4 @@
+import { drawDial } from './focusDial';
 import type { StrokePoint } from '../magic/types';
 
 export class StrokeCanvas {
@@ -7,6 +8,8 @@ export class StrokeCanvas {
   private height = 1;
   private dpr = 1;
   private drawing = false;
+  private sealed = false;
+  private openedAt = 0;
   private fading: StrokePoint[] = [];
   private fadeAlpha = 0;
   private fadeColor = '#9fe8ff';
@@ -32,13 +35,16 @@ export class StrokeCanvas {
   };
 
   draw(points: StrokePoint[], color: string, label: string, time: number): void {
+    if (!this.drawing) this.openedAt = time;
     this.drawing = true;
+    this.sealed = false;
     this.fading = [];
     this.fadeAlpha = 0;
     this.render(points, color, label, time, 1);
   }
 
-  end(points: StrokePoint[], color: string): void {
+  end(points: StrokePoint[], color: string, sealed: boolean): void {
+    this.sealed = sealed;
     this.drawing = false;
     this.fading = points.slice();
     this.fadeAlpha = 1;
@@ -46,6 +52,7 @@ export class StrokeCanvas {
   }
 
   clear(): void {
+    if (!this.drawing && !this.fading.length) return;
     this.drawing = false;
     this.fading = [];
     this.fadeAlpha = 0;
@@ -62,8 +69,6 @@ export class StrokeCanvas {
         this.fading = [];
         this.ctx.clearRect(0, 0, this.width, this.height);
       }
-    } else if (this.fading.length === 0) {
-      this.ctx.clearRect(0, 0, this.width, this.height);
     }
   }
 
@@ -75,6 +80,11 @@ export class StrokeCanvas {
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+
+    if (this.drawing || this.sealed) {
+      const open = 1 - Math.exp(-12 * (time - this.openedAt));
+      drawDial(ctx, this.width, this.height, time, color, open, this.sealed ? 1 - alpha : 0);
+    }
 
     const trace = (): void => {
       ctx.beginPath();

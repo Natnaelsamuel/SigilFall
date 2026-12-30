@@ -10,6 +10,7 @@ export const CONFIG = {
   },
   player: {
     maxSpeed: 6.8,
+    strideLength: 3.5, // metres between successive contacts of the same foot
     acceleration: 26,
     deceleration: 22,
     turnRate: 9.5,
@@ -27,6 +28,7 @@ export const CONFIG = {
     lookHeight: 1.45,
     fov: 62,
     dashFovKick: 7,
+    focusZoom: 4,
     followRate: 14,
     sensitivity: 0.0028,
     minPitch: -0.22,
@@ -205,6 +207,7 @@ export const CONFIG = {
     },
   },
   graphics: {
+    spellLights: { low: 2, high: 4 },
     exposure: 1.12,
     bloomThreshold: 1.2,
     bloomSmoothing: 0.22,

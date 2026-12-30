@@ -56,6 +56,7 @@ export class AudioEngine {
   volume = DEFAULT_VOLUME;
   muted = false;
 
+  private atmosphere: BiquadFilterNode | null = null;
   private readonly lastPlayed = new Map<string, number>();
   private readonly voiceEnds: number[] = [];
   private readonly listeners = new Set<() => void>();
@@ -99,6 +100,15 @@ export class AudioEngine {
     }
   }
 
+  setFocus(active: boolean): void {
+    if (!this.ctx || !this.atmosphere) return;
+    // Keep combat cues and the sigil hum clear above the muffled world.
+    const now = this.ctx.currentTime;
+    const frequency = this.atmosphere.frequency;
+    frequency.cancelScheduledValues(now);
+    frequency.setTargetAtTime(active ? 480 : 20000, now, active ? 0.055 : 0.08);
+  }
+
   private buildGraph(ctx: AudioContext): void {
     const master = ctx.createGain();
     master.gain.value = this.muted ? 0 : this.volume;
@@ -118,14 +128,20 @@ export class AudioEngine {
     sfx.connect(master);
     this.sfxGain = sfx;
 
+    this.atmosphere = ctx.createBiquadFilter();
+    this.atmosphere.type = 'lowpass';
+    this.atmosphere.frequency.value = 20000;
+    this.atmosphere.Q.value = -3;
+    this.atmosphere.connect(master);
+
     const music = ctx.createGain();
     music.gain.value = 0.55;
-    music.connect(master);
+    music.connect(this.atmosphere);
     this.musicGain = music;
 
     const ambience = ctx.createGain();
     ambience.gain.value = 0.6;
-    ambience.connect(master);
+    ambience.connect(this.atmosphere);
     this.ambienceGain = ambience;
 
     const convolver = ctx.createConvolver();

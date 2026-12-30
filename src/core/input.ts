@@ -11,8 +11,7 @@ export class Input {
   private presses = new Set<string>();
   private dx = 0;
   private dy = 0;
-  private strokeDx = 0;
-  private strokeDy = 0;
+  private readonly strokeDeltas: MouseDelta[] = [];
 
   constructor(private element: HTMLElement) {
     window.addEventListener('keydown', this.onKeyDown);
@@ -53,11 +52,13 @@ export class Input {
     return delta;
   }
 
-  consumeStrokeDelta(): MouseDelta {
-    const delta = { dx: this.strokeDx, dy: this.strokeDy };
-    this.strokeDx = 0;
-    this.strokeDy = 0;
-    return delta;
+  get hasStrokeSamples(): boolean {
+    return this.strokeDeltas.length > 0;
+  }
+
+  drainStroke(add: (dx: number, dy: number) => void): void {
+    for (const delta of this.strokeDeltas) add(delta.dx, delta.dy);
+    this.strokeDeltas.length = 0;
   }
 
   requestLock(): void {
@@ -89,6 +90,8 @@ export class Input {
   };
 
   private onBlur = (): void => {
+    if (this.locked) document.exitPointerLock();
+    this.strokeDeltas.length = 0;
     this.keys.clear();
     this.presses.clear();
     this.drawing = false;
@@ -101,12 +104,11 @@ export class Input {
     const my = event.movementY;
     // Ignore rare Chromium pointer-lock edge-wrap spikes (> 220 px in one event)
     if (Math.abs(mx) > 220 || Math.abs(my) > 220) return;
+    // Camera look stays at normal sensitivity in slow motion. The recognizer
+    // also needs the individual samples, including turns within a single frame.
     this.dx += mx;
     this.dy += my;
-    if (this.drawing) {
-      this.strokeDx += mx;
-      this.strokeDy += my;
-    }
+    if (this.drawing) this.strokeDeltas.push({ dx: mx, dy: my });
   };
 
   private onMouseDown = (event: MouseEvent): void => {
@@ -114,8 +116,7 @@ export class Input {
     if (event.button === 2) {
       event.preventDefault();
       this.drawing = true;
-      this.strokeDx = 0;
-      this.strokeDy = 0;
+      this.strokeDeltas.length = 0;
     } else if (event.button === 0) {
       this.clickQueued = true;
     }
@@ -134,8 +135,7 @@ export class Input {
     this.clickQueued = false;
     this.dx = 0;
     this.dy = 0;
-    this.strokeDx = 0;
-    this.strokeDy = 0;
+    this.strokeDeltas.length = 0;
   };
 
   private onClick = (): void => {

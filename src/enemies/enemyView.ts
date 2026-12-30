@@ -37,6 +37,7 @@ const HIT_FLASH_DURATION = CONFIG.training.dummyHitFlash;
 const SINK_TIME = 0.55;
 
 export interface EnemyView {
+  ready: Promise<void>;
   group: THREE.Group;
   update(enemy: EnemyState, dt: number, elapsed: number, camera: THREE.Camera, showBars?: boolean): void;
   dispose(): void;
@@ -152,9 +153,12 @@ export function createEnemyView(enemy: EnemyState): EnemyView {
   let prevHitFlash = enemy.hitFlash;
   let hitAnimTimer = 0;
 
+  let disposed = false;
+  let ready = Promise.resolve();
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
-    loadHarvestmanAsset()
+    ready = loadHarvestmanAsset()
       .then((gltf) => {
+        if (disposed) return;
         harvestman = spawnHarvestmanInstance(gltf, enemy.id, {
           tint: visual.tint,
           emissive: visual.glow,
@@ -170,9 +174,8 @@ export function createEnemyView(enemy: EnemyState): EnemyView {
       });
   }
 
-  let disposed = false;
-
   return {
+    ready,
     group,
     update(state, dt, elapsed, camera, showBars = true) {
       const step = Math.max(0, dt);
@@ -273,7 +276,14 @@ export function createEnemyView(enemy: EnemyState): EnemyView {
     dispose() {
       if (disposed) return;
       disposed = true;
-      harvestman?.material?.dispose();
+      if (harvestman) {
+        const skeletons = new Set<THREE.Skeleton>();
+        harvestman.root.traverse(node => {
+          if (node instanceof THREE.SkinnedMesh) skeletons.add(node.skeleton);
+        });
+        for (const skeleton of skeletons) skeleton.dispose();
+        harvestman.material?.dispose();
+      }
       auraMaterial.dispose();
       shadowMat.dispose();
       eyeMaterial.dispose();

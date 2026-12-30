@@ -8,20 +8,19 @@ import { GraphicsSettings } from './core/graphicsSettings';
 import { Input } from './core/input';
 import { createLighting } from './core/lighting';
 import { Loop } from './core/loop';
+import { WorldTime } from './core/worldTime';
 import { createPlayerState, updatePlayer } from './core/movement';
 import { createPlayerView } from './core/player';
 import { PostFx } from './core/postFx';
 import { createSky } from './core/sky';
+import { warmup } from './core/warmup';
 import { CombatField } from './enemies/combatField';
-import { damageEnemy } from './enemies/enemy';
 import { HollowMagusBoss } from './enemies/hollowMagus';
 import { computeAimPoint } from './magic/aim';
 import { ArcaneTricks } from './magic/arcaneTricks';
-import { matchStroke, recognizeStroke } from './magic/recognizer';
-import { SPELLS, spellByKey } from './magic/spells';
+import { SigilFocus } from './magic/sigilFocus';
+import { SPELLS } from './magic/spells';
 import { SpellSystem } from './magic/spellSystem';
-import { StrokeBuilder } from './magic/stroke';
-import type { StrokeMatch } from './magic/types';
 import {
   createPlayerHealth,
   damagePlayer,
@@ -34,7 +33,6 @@ import { DeathOverlay } from './ui/deathOverlay';
 import { Hud } from './ui/hud';
 import type { PerfOverlay } from './ui/perfOverlay';
 import { SensitivitySlider } from './ui/sensitivity';
-import { StrokeCanvas } from './ui/strokeCanvas';
 
 export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): void {
   const scene = new THREE.Scene();
@@ -52,20 +50,30 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     600,
   );
   const postFx = new PostFx(renderer, scene, camera);
-  new GraphicsSettings(renderer, scene, postFx);
+  const graphics = new GraphicsSettings(renderer, scene, postFx);
 
   const player = createPlayerState();
   let health: PlayerHealth = createPlayerHealth();
   const playerView = createPlayerView(renderer, scene);
   scene.add(playerView.group);
 
+  const updateEnvironment = (time: number) => {
+    arena.userData.update?.(time);
+    sky.userData.update?.(time);
+  };
+  if (new URLSearchParams(location.search).has('benchmark')) {
+    void import('./core/benchmark').then(m => m.benchmark(
+      renderer, scene, camera, graphics, postFx, playerView, perf, updateEnvironment,
+    ));
+    return;
+  }
   const cameraRig = new ThirdPersonCamera(camera);
   const input = new Input(renderer.domElement);
   const hud = new Hud();
-  const strokeCanvas = new StrokeCanvas();
-  const stroke = new StrokeBuilder();
+  const clock = new WorldTime();
   new SensitivitySlider((sensitivity) => cameraRig.setSensitivity(sensitivity));
   const audio = new GameAudio();
+  const focus = new SigilFocus(input, audio, playerView, hud, scene);
   window.addEventListener('keydown', (event) => {
     if (event.code === 'KeyM' && !event.repeat) {
       event.preventDefault();
@@ -82,15 +90,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
   let started = false;
   let runPending = true;
   let victoryTimer: number | null = null;
-  let beamSweepTimer: number | null = null;
   let stepAccumulator = 0;
-
-  const clearBeamTimer = (): void => {
-    if (beamSweepTimer !== null) {
-      window.clearTimeout(beamSweepTimer);
-      beamSweepTimer = null;
-    }
-  };
 
   const applyPlayerDamage = (damage: number, sourceX: number, sourceZ: number): void => {
     if (dead || won) return;
@@ -104,8 +104,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     if (health.hp <= 0) {
       dead = true;
       audio.sfx.playerDeath();
-      audio.sfx.sigilStrokeHum(false);
-      strokeCanvas.clear();
+      focus.cancel();
       deathOverlay.show(combat.waveNumber, combat.totalWaves);
       hud.showStatus('YOU FELL');
       if (document.pointerLockElement) document.exitPointerLock();
@@ -126,7 +125,6 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     combo(name: string) {
       hud.showCombo(name);
       audio.sfx.combo(name);
-      if (boss?.alive && boss.awakened) boss.breakShieldByCombo(name);
     },
     status(text: string) {
       hud.showStatus(text);
@@ -212,12 +210,10 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
         audio.sfx.bossCastCage(spatial);
       } else if (attackName === 'Necrotic Eclipse') {
         audio.sfx.bossBeamCharge(spatial);
-        clearBeamTimer();
-        beamSweepTimer = window.setTimeout(() => {
-          beamSweepTimer = null;
-          audio.sfx.bossBeamSweep(audio.spatial(boss.x, boss.z));
-        }, 1050);
       }
+    },
+    onBeamSweep() {
+      audio.sfx.bossBeamSweep(audio.spatial(boss.x, boss.z));
     },
     onPhase2Eclipse() {
       arena.userData.setBrazierMood?.('eclipse');
@@ -226,11 +222,10 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     },
     onDefeated() {
       won = true;
-      clearBeamTimer();
+      focus.cancel();
       audio.sfx.bossVictory();
       victoryTimer = window.setTimeout(() => {
         if (!won) return;
-        strokeCanvas.clear();
         deathOverlay.showVictory(combat.waveNumber, combat.totalWaves);
         if (document.pointerLockElement) document.exitPointerLock();
       }, 2400);
@@ -241,17 +236,11 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     onDamageArea(x, z, radius, damage, tint) {
       for (const enemy of combat.enemies) {
         if (!enemy.alive) continue;
-        if (Math.hypot(enemy.x - x, enemy.z - z) <= radius) {
-          damageEnemy(enemy, damage, x, z, tint, {
-            lifted: enemy.liftY > 0.05,
-            grabbed: enemy.grabbed,
-            timeFrozen: spellSystem.isFrozen(enemy),
-          });
+        if (Math.hypot(enemy.x - x, enemy.z - z) <= radius + enemy.radius) {
+          spellSystem.dealDamage(enemy, damage, x, z, tint);
         }
       }
-      if (boss.alive && Math.hypot(boss.x - x, boss.z - z) <= radius + boss.radius) {
-        boss.takeDamage(damage);
-      }
+      spellSystem.dealAreaDamage(x, z, radius, damage);
     },
     onClearProjectiles(x, z, radius) {
       return combat.clearShotsInRadius(x, z, radius) + boss.clearSkullsInRadius(x, z, radius);
@@ -273,35 +262,30 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     },
   });
 
-  const makeSpellSystem = (): SpellSystem => {
-    const sys = new SpellSystem(
-      scene,
-      combat.enemies,
-      feedback,
-      Math.min(window.devicePixelRatio || 1, 2),
-      {
-        cast: (key) => audio.sfx.spellCast(key),
-        impact: (key, x, z) => audio.sfx.spellImpact(key, audio.spatial(x, z)),
-        freeze: (x, z) => audio.sfx.timeFreeze(audio.spatial(x, z)),
-        stormHit: (x, z) => audio.sfx.stormHit(audio.spatial(x, z)),
-        arcFire: (empowered) => audio.sfx.arcFire(empowered),
-        arcHit: (empowered, x, z) => audio.sfx.arcHit(empowered, audio.spatial(x, z)),
-      },
-    );
-    sys.setBoss(boss);
-    return sys;
-  };
-  spellSystem = makeSpellSystem();
+  spellSystem = new SpellSystem(scene, combat.enemies, feedback, renderer.getPixelRatio(), {
+    cast: (key) => audio.sfx.spellCast(key),
+    impact: (key, x, z) => audio.sfx.spellImpact(key, audio.spatial(x, z)),
+    freeze: (x, z) => audio.sfx.timeFreeze(audio.spatial(x, z)),
+    stormHit: (x, z) => audio.sfx.stormHit(audio.spatial(x, z)),
+    arcFire: (empowered) => audio.sfx.arcFire(empowered),
+    arcHit: (empowered, x, z) => audio.sfx.arcHit(empowered, audio.spatial(x, z)),
+  });
+  spellSystem.setBoss(boss);
+  spellSystem.lights.update(graphics.quality);
+  void warmup(renderer, camera, scene, spellSystem.effects)
+    .catch(err => console.warn('GPU warmup failed', err));
 
   deathOverlay = new DeathOverlay(() => restart());
 
+  document.getElementById('resume')!.addEventListener('click', () => input.requestLock());
+  document.getElementById('restart-run')!.addEventListener('click', restart);
   function restart(): void {
-    if (!dead && !won) return;
+    if (!dead && !won && (!started || input.locked)) return;
     if (victoryTimer !== null) {
       window.clearTimeout(victoryTimer);
       victoryTimer = null;
     }
-    clearBeamTimer();
+    focus.cancel();
     dead = false;
     won = false;
     deathOverlay.hide();
@@ -310,25 +294,22 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     Object.assign(player, createPlayerState());
     health = createPlayerHealth();
     cameraRig.reset();
-    spellSystem.dispose();
-    spellSystem = makeSpellSystem();
+    playerView.reset();
+    postFx.reset();
+    spellSystem.reset();
     combat.reset();
     boss.reset();
     arcaneTricks.reset();
     arena.userData.setBrazierMood?.('normal');
     sky.userData.setEclipse?.(false);
-    strokeCanvas.clear();
+    clock.scale = 1;
     runPending = true;
     input.requestLock();
   }
 
-  let slowScale = 1;
-  let wasDrawing = false;
-  let previewTimer = 0;
-  let preview: StrokeMatch | null = null;
   const dir = new THREE.Vector3();
 
-  const loop = new Loop((dt: number, elapsed: number) => {
+  const loop = new Loop((dt: number, realTime: number) => {
     const { dx, dy } = input.consumeMouseDelta();
     if (input.locked) cameraRig.addLook(dx, dy);
     audio.updateListener(player.x, player.z, cameraRig.yaw);
@@ -342,11 +323,11 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     }
 
     const drawing = active && input.isDrawing();
-    const targetSlow = drawing ? CONFIG.magic.slowFactor : 1;
-    const rate = targetSlow < slowScale ? CONFIG.magic.slowEnter : CONFIG.magic.slowExit;
-    slowScale = THREE.MathUtils.damp(slowScale, targetSlow, rate, dt);
-    if (Math.abs(slowScale - targetSlow) < 0.001) slowScale = targetSlow;
-    const worldDt = dt * slowScale;
+    const paused = started && !input.locked && !dead && !won;
+    if (paused) focus.cancel();
+    audio.setPaused(paused);
+    const worldDt = clock.tick(dt, drawing, paused || dead);
+    const elapsed = clock.elapsed;
 
     const forward = active ? Number(input.isDown('KeyW')) - Number(input.isDown('KeyS')) : 0;
     const strafe = active ? Number(input.isDown('KeyD')) - Number(input.isDown('KeyA')) : 0;
@@ -371,8 +352,8 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
         stepAccumulator = 0;
       } else {
         stepAccumulator += speed * worldDt;
-        if (stepAccumulator >= 2.15) {
-          stepAccumulator %= 2.15;
+        if (stepAccumulator >= CONFIG.player.strideLength / 2) {
+          stepAccumulator %= CONFIG.player.strideLength / 2;
           audio.sfx.footstep();
         }
       }
@@ -390,7 +371,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       }
     }
 
-    cameraRig.update(dt, player.x, player.z);
+    if (!paused) cameraRig.update(dt, player.x, player.z, clock.focus);
     camera.updateMatrixWorld();
     camera.getWorldDirection(dir);
     const aim = computeAimPoint(
@@ -402,53 +383,13 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       dir.z,
       player.x,
       player.z,
-      -sinYaw,
-      -cosYaw,
+      -Math.sin(cameraRig.yaw),
+      -Math.cos(cameraRig.yaw),
       CONFIG.arena.playRadius,
     );
 
-    if (drawing && !wasDrawing) {
-      audio.sfx.sigilSlowEnter();
-      audio.sfx.sigilStrokeHum(true);
-      stroke.start(window.innerWidth / 2, window.innerHeight / 2);
-      preview = null;
-      previewTimer = 0;
-    }
-    if (drawing) {
-      const delta = input.consumeStrokeDelta();
-      stroke.addDelta(delta.dx, delta.dy);
-      previewTimer -= dt;
-      if (previewTimer <= 0) {
-        preview = matchStroke(stroke.points);
-        previewTimer = 0.08;
-      }
-      const previewSpell = preview !== null && preview.accepted ? spellByKey(preview.spellKey) : null;
-      const color = previewSpell ? previewSpell.accent : '#9fe8ff';
-      const label = previewSpell ? previewSpell.name : '';
-      strokeCanvas.draw(stroke.points, color, label, elapsed);
-    } else if (wasDrawing) {
-      audio.sfx.sigilSlowExit();
-      audio.sfx.sigilStrokeHum(false);
-      if (active) {
-        const points = stroke.snapshot();
-        const match = recognizeStroke(points);
-        if (match) {
-          const spell = spellByKey(match.spellKey);
-          if (spellSystem.castBySigil(match.sigil, aim.x, aim.z, player)) {
-            playerView.playCast(spell.key);
-          }
-          strokeCanvas.end(points, spell.accent);
-        } else {
-          audio.sfx.sigilFizzle();
-          strokeCanvas.end(points, '#ff8a8a');
-          hud.showStatus('FIZZLE');
-        }
-      } else {
-        strokeCanvas.clear();
-      }
-    }
-
     if (active) {
+      focus.update(dt, realTime, aim, player, spellSystem);
       if (input.consumePress('KeyQ')) {
         if (arcaneTricks.triggerAegisPulse(player.x, player.z)) {
           playerView.playCast('skybreak');
@@ -468,7 +409,6 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
         spellSystem.fireArc(aim.x, aim.z, player);
       }
     }
-    wasDrawing = drawing;
 
     if (active) {
       spellSystem.update(worldDt, elapsed, player);
@@ -477,7 +417,9 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
     } else if (won) {
       arcaneTricks.update(worldDt, elapsed);
     }
-    boss.update(dead ? 0 : active || won ? worldDt : dt * 0.2, elapsed, player, spellSystem.getSingularityPullZones());
+    if (!paused && !dead) {
+      boss.update(worldDt, elapsed, player, spellSystem.getSingularityPullZones());
+    }
     const mood: AmbienceMood =
       !started || dead || won
         ? 'menu'
@@ -487,11 +429,10 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
             : 'boss'
           : 'combat';
     audio.setMood(mood);
-    arena.userData.update?.(elapsed);
-    sky.userData.update?.(elapsed);
-    playerView.sync(player, dead ? 0 : active ? worldDt : dt, elapsed);
-    strokeCanvas.update(dt, elapsed);
-    postFx.render(dt);
+    updateEnvironment(elapsed);
+    if (!paused && !dead) playerView.sync(player, worldDt, elapsed);
+    spellSystem.lights.update(graphics.quality);
+    postFx.render(worldDt);
 
     const snapshot = combat.snapshot();
     hud.update({
@@ -506,7 +447,7 @@ export function startGame(renderer: THREE.WebGLRenderer, perf: PerfOverlay): voi
       dashCooldown: player.dashCooldown,
       dashMax: CONFIG.player.dashCooldown,
       cooldowns: spellSystem.cooldowns,
-      slowScale,
+      slowScale: clock.scale,
       drawing,
       aegisCooldown: arcaneTricks.aegisCooldown,
       boss: boss.hudSnapshot(),

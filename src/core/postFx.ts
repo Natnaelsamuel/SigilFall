@@ -22,6 +22,7 @@ export class PostFx {
   private readonly shockWave: ShockWaveEffect;
   private readonly shockPass: EffectPass;
   private shockTimer = 0;
+  private warmShock = true;
   private quality: GraphicsQuality = 'high';
   private impactEnergy = 0;
   private readonly offset = new THREE.Vector2();
@@ -72,6 +73,13 @@ export class PostFx {
     this.quality = quality;
   }
 
+  reset(): void {
+    this.shockPass.enabled = false;
+    this.shockTimer = 0;
+    this.impactEnergy = 0;
+    this.offset.set(0, 0);
+  }
+
   pulseImpact(strength = 1): void {
     this.impactEnergy = Math.min(1.6, Math.max(this.impactEnergy, strength));
   }
@@ -103,6 +111,11 @@ export class PostFx {
     }
     this.chromatic.offset = this.offset;
     if (this.quality === 'low') this.lowComposer.render(dt);
-    else this.highComposer.render(dt);
+    else {
+      // Compile the distortion pass on the title screen before the first hit.
+      this.shockPass.enabled = this.warmShock || this.shockTimer > 0;
+      this.highComposer.render(dt);
+      this.warmShock = false;
+    }
   }
 }

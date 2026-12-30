@@ -77,9 +77,21 @@ export function updatePlayer(state: PlayerState, input: MoveInput, dt: number): 
   }
 
   if (state.dashTime > 0) {
-    state.dashTime = Math.max(0, state.dashTime - dt);
-    state.vx = state.dashDirX * player.dashSpeed;
-    state.vz = state.dashDirZ * player.dashSpeed;
+    // Only the burst interval uses dash velocity, even on its last frame.
+    const burst = Math.min(dt, state.dashTime);
+    state.dashTime -= burst;
+    state.x += state.dashDirX * player.dashSpeed * burst;
+    state.z += state.dashDirZ * player.dashSpeed * burst;
+    if (state.dashTime > 0) {
+      state.vx = state.dashDirX * player.dashSpeed;
+      state.vz = state.dashDirZ * player.dashSpeed;
+      state.facing = Math.atan2(state.dashDirX, state.dashDirZ);
+      clampToArena(state, arena.playRadius);
+      return dashed;
+    }
+    dt -= burst;
+    state.vx = ix * player.maxSpeed;
+    state.vz = iz * player.maxSpeed;
   } else if (rawLen > 0) {
     state.vx = moveToward(state.vx, ix * player.maxSpeed, player.acceleration * dt);
     state.vz = moveToward(state.vz, iz * player.maxSpeed, player.acceleration * dt);

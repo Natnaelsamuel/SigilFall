@@ -23,6 +23,7 @@ export interface HollowMagusCallbacks {
   onShieldBounce?(): void;
   onShieldShatter?(): void;
   onShieldReform?(): void;
+  onBeamSweep?(): void;
   onAttackCast?(attackName: string): void;
 }
 
@@ -281,7 +282,7 @@ export class HollowMagusBoss {
   /** Shatters the jade shield for 6 seconds when hit by ANY of the 4 spell combos! */
   breakShieldByCombo(comboName: string): void {
     if (!this.alive) return;
-    if (!this.awakened) this.awaken();
+    if (!this.awakened) return;
     if (!this.shielded) return;
     this.shielded = false;
     this.shieldBreakTimer = SHIELD_BREAK_TIME;
@@ -297,8 +298,7 @@ export class HollowMagusBoss {
 
   /** Apply damage from Arc, spells, or tricks. Blocked while shielded! */
   takeDamage(amount: number): number {
-    if (!this.alive || amount <= 0) return 0;
-    if (!this.awakened) this.awaken();
+    if (!this.alive || !this.awakened || amount <= 0) return 0;
     if (this.shielded) {
       this.shieldFlash = 1.0;
       this.callbacks.onShieldBounce?.();
@@ -367,6 +367,7 @@ export class HollowMagusBoss {
     this.awakened = false;
     this.shielded = true;
     this.shieldBreakTimer = 0;
+    this.shieldFlash = this.hitFlash = this.animResetTimer = 0;
     this.phase2 = false;
     this.hoverY = 0;
     this.targetHoverY = 0;
@@ -539,7 +540,7 @@ export class HollowMagusBoss {
     const count = this.phase2 ? 6 : 5;
     for (let i = 0; i < count; i++) {
       const g = new THREE.Group();
-      const body = new THREE.Mesh(this.skullGeo, this.skullMat.clone());
+      const body = new THREE.Mesh(this.skullGeo, this.skullMat);
       g.add(body);
       const ang = (i / count) * Math.PI * 2;
       const sx = this.x + Math.cos(ang) * 2.2;
@@ -707,6 +708,7 @@ export class HollowMagusBoss {
       }
       if (t >= 1) {
         this.scene.remove(c.mesh);
+        c.mesh.geometry.dispose();
         c.mat.dispose();
         this.cages.splice(i, 1);
       }
@@ -715,7 +717,9 @@ export class HollowMagusBoss {
 
   private updateBeam(dt: number, player: PlayerState): void {
     if (!this.beam.active) return;
+    const charging = this.beam.age < this.beam.chargeTime;
     this.beam.age += dt;
+    if (charging && this.beam.age >= this.beam.chargeTime) this.callbacks.onBeamSweep?.();
     this.beam.hitCooldown = Math.max(0, this.beam.hitCooldown - dt);
 
     if (this.beam.age < this.beam.chargeTime) {
@@ -759,14 +763,11 @@ export class HollowMagusBoss {
     this.spires.length = 0;
     for (const sk of this.skulls) {
       this.scene.remove(sk.group);
-      sk.group.traverse((child) => {
-        const m = child as THREE.Mesh;
-        if (m.isMesh && m.material) (m.material as THREE.Material).dispose();
-      });
     }
     this.skulls.length = 0;
     for (const c of this.cages) {
       this.scene.remove(c.mesh);
+      c.mesh.geometry.dispose();
       c.mat.dispose();
     }
     this.cages.length = 0;

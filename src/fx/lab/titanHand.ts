@@ -23,6 +23,7 @@ export const titanHand: LabEffectDefinition = {
     return {
       group,
       update(time: number): void {
+        if (time === 0) impacted = false;
         for (const material of materials) setUniform(material, 'uTime', time);
         const riseP = segment(time, 0.08, GRAB_START);
         const grabP = segment(time, GRAB_START, LIFT_START);

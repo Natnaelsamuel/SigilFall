@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { CONFIG } from '../config';
+import { Gait } from './gait';
 import type { PlayerState } from '../core/movement';
 import { spellByKey } from '../magic/spells';
 import type { SpellKey } from '../magic/types';
@@ -56,12 +56,12 @@ export interface GlbMageController {
   sync(state: PlayerState, dt: number, elapsed: number): void;
   playCast(key: SpellKey): void;
   playHit(): void;
+  reset(): void;
 }
 
 function buildCastGlow(target: THREE.Object3D): CastGlowRig {
   const group = new THREE.Group();
   group.position.set(0, 0.08, 0.04);
-  group.visible = false;
   target.add(group);
 
   const material = new THREE.MeshBasicMaterial({
@@ -128,39 +128,9 @@ export function loadGlbMage(
       const handR = bones.handR ?? model;
       const castGlow = buildCastGlow(handR);
 
-      const mixer = new THREE.AnimationMixer(model);
-      const actions = new Map<string, THREE.AnimationAction>();
-      for (const clip of gltf.animations) {
-        const action = mixer.clipAction(clip);
-        const looping = clip.name === 'Idle' || clip.name === 'Run' || clip.name === 'Dash';
-        action.setLoop(looping ? THREE.LoopRepeat : THREE.LoopOnce, looping ? Infinity : 1);
-        action.clampWhenFinished = false;
-        actions.set(clip.name, action);
-      }
-
-      let currentName = 'Idle';
-      let currentAction = actions.get('Idle') ?? null;
-      let oneShotTimer = 0;
+      const gait = new Gait(model, gltf.animations);
       let castGlowTimer = 0;
       let castGlowDuration = 1;
-      if (currentAction) currentAction.play();
-
-      const switchTo = (name: string, fade = 0.16, reset = false): void => {
-        if (currentName === name && !reset) return;
-        const next = actions.get(name);
-        if (!next) return;
-        if (reset) {
-          next.reset();
-        } else {
-          next.reset().setEffectiveWeight(1);
-        }
-        next.play();
-        if (currentAction && currentAction !== next) {
-          currentAction.crossFadeTo(next, fade, false);
-        }
-        currentName = name;
-        currentAction = next;
-      };
 
       const controller: GlbMageController = {
         group: model,
@@ -172,60 +142,39 @@ export function loadGlbMage(
           const speed = Math.hypot(state.vx, state.vz);
           const dashing = state.dashTime > 0;
 
-          if (oneShotTimer > 0) {
-            oneShotTimer = Math.max(0, oneShotTimer - step);
-            if (dashing) {
-              oneShotTimer = 0;
-            }
-          }
-
-          if (dashing) {
-            switchTo('Dash', 0.06);
-          } else if (oneShotTimer <= 0) {
-            if (speed > 0.35) {
-              switchTo('Run', 0.09);
-              const runAct = actions.get('Run');
-              if (runAct) {
-                // Match stride cadence to 6.8 m/s ground speed so feet never skate!
-                runAct.timeScale = Math.max(0.75, Math.min(1.65, (speed / CONFIG.player.maxSpeed) * 1.25));
-              }
-            } else {
-              switchTo('Idle', 0.14);
-            }
-          }
-
           if (castGlowTimer > 0) {
             castGlowTimer = Math.max(0, castGlowTimer - step);
             const t = 1 - castGlowTimer / castGlowDuration;
             const env = Math.sin(Math.min(1, t) * Math.PI);
-            castGlow.group.visible = true;
+            castGlow.ring.visible = true;
             castGlow.ring.rotation.z = elapsed * 4.5;
             castGlow.ring.scale.setScalar(0.65 + env * 0.75);
             castGlow.material.opacity = env * 0.92;
             castGlow.light.intensity = env * 3.4;
           } else {
-            castGlow.group.visible = false;
+            castGlow.ring.visible = false;
             castGlow.light.intensity = 0;
           }
 
-          mixer.update(step);
+          gait.update(speed, dashing, step);
         },
         playCast(key: SpellKey): void {
           const clipName = CAST_CLIP_BY_SPELL[key] ?? 'Cast_Starfall';
-          const clip = gltf.animations.find((c) => c.name === clipName);
-          const dur = clip ? clip.duration : 1.0;
-          oneShotTimer = dur * 0.92;
+          const dur = gait.play(clipName);
           castGlowDuration = dur;
           castGlowTimer = dur;
           const spell = spellByKey(key);
           castGlow.material.color.copy(new THREE.Color(spell.tint).multiplyScalar(2.6));
           castGlow.light.color.set(spell.tint);
-          switchTo(clipName, 0.1, true);
+        },
+        reset(): void {
+          gait.reset();
+          castGlowTimer = 0;
+          castGlow.ring.visible = false;
+          castGlow.light.intensity = 0;
         },
         playHit(): void {
-          const clip = gltf.animations.find((c) => c.name === 'Hit');
-          oneShotTimer = clip ? clip.duration * 0.92 : 0.48;
-          switchTo('Hit', 0.06, true);
+          gait.play('Hit');
         },
       };
 

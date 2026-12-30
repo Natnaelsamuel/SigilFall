@@ -110,7 +110,10 @@ export class Hud {
   }
 
   update(state: HudState): void {
-    this.overlay.classList.toggle('hidden', state.started || state.locked || state.dead);
+    const paused = state.started && !state.locked && !state.dead;
+    this.overlay.classList.toggle('paused', paused);
+    this.overlay.classList.toggle('hidden', state.locked || state.dead);
+    this.overlay.inert = state.locked || state.dead;
     this.hud.classList.toggle('hidden', !state.started || !state.locked || state.dead);
 
     const healthRatio = state.maxHealth > 0 ? state.health / state.maxHealth : 0;

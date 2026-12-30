@@ -25,6 +25,7 @@ export const starfall: LabEffectDefinition = {
     return {
       group,
       update(time: number): void {
+        if (time === 0) impacted = false;
         for (const material of materials) setUniform(material, 'uTime', time);
         const windup = segment(time, 0, WINDUP_END);
         const fall = segment(time, WINDUP_END, IMPACT);

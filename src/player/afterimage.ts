@@ -41,6 +41,12 @@ export class AfterimageSystem {
     }
   }
 
+  reset(): void {
+    for (const ghost of this.ghosts) this.remove(ghost);
+    this.ghosts.length = 0;
+    this.timer = 0;
+  }
+
   private spawn(sources: THREE.Mesh[]): void {
     if (!this.host) return;
     const material = new THREE.MeshBasicMaterial({

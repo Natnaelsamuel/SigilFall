@@ -3,6 +3,7 @@ import type { PlayerState } from '../core/movement';
 import { damageEnemy } from '../enemies/enemy';
 import { easeInCubic, easeOutCubic, segment } from '../fx/easing';
 import type { ActiveCast, CastRuntime } from './castState';
+import { COMBO_NAMES } from './combos';
 import { clampArena, freezeTargets, targetsInRadius } from './rules';
 
 export function processCast(cast: ActiveCast, dt: number, player: PlayerState, runtime: CastRuntime): void {
@@ -36,7 +37,8 @@ function processStarfall(cast: ActiveCast, runtime: CastRuntime): void {
   for (const dummy of targetsInRadius(runtime.dummies, cast.x, cast.z, cfg.radius)) {
     runtime.dealDamage(dummy, damage, cast.x, cast.z, cast.spell.tint);
   }
-  runtime.dealAreaDamage?.(cast.x, cast.z, cfg.radius, damage);
+  runtime.dealAreaDamage?.(cast.x, cast.z, cfg.radius, damage,
+    cast.starfallCombo ? COMBO_NAMES.stasisStar : undefined);
   if (cast.starfallMultiplier > 1) return;
   const sing = runtime.findSupernovaTarget(cast.x, cast.z);
   if (sing) runtime.triggerSupernova(sing);
@@ -61,10 +63,15 @@ function processSingularity(cast: ActiveCast, dt: number, runtime: CastRuntime):
   for (const dummy of targetsInRadius(runtime.dummies, cast.x, cast.z, cfg.burstRadius)) {
     runtime.dealDamage(dummy, cfg.damage * multiplier, cast.x, cast.z, cast.spell.tint);
   }
-  runtime.dealAreaDamage?.(cast.x, cast.z, cfg.burstRadius, cfg.damage * multiplier);
+  runtime.dealAreaDamage?.(cast.x, cast.z, cfg.burstRadius, cfg.damage * multiplier,
+    cast.doubled ? COMBO_NAMES.singularSlam : undefined);
 }
 
 function processStormstep(cast: ActiveCast, player: PlayerState, runtime: CastRuntime): void {
+  if (!cast.impacted && cast.time >= CONFIG.magic.stormstep.windup) {
+    cast.impacted = true;
+    runtime.strikeBoss?.(cast);
+  }
   while (cast.hitIndex < cast.targets.length && cast.time >= cast.hitTimes[cast.hitIndex]) {
     const target = cast.targets[cast.hitIndex];
     if (target.alive) {

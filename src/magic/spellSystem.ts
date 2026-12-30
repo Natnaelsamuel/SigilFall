@@ -5,7 +5,9 @@ import { damageEnemy } from '../enemies/enemy';
 import type { ShotPullZone } from '../enemies/enemyShots';
 import type { DummyState } from '../enemies/dummy';
 import type { LabEffectContext, LabEffectHandle } from '../fx/lab/labTypes';
+import { SpellLights } from '../fx/spellLights';
 import { directionTo } from './aim';
+import { EffectPool } from './effectPool';
 import { ArcSystem } from './arcSystem';
 import {
   configureSkybreak,
@@ -27,6 +29,7 @@ import {
   type Transient,
 } from './castState';
 import {
+  COMBO_NAMES,
   findStarfallFracture,
   findSupernovaSingularity,
   findThrowSingularity,
@@ -53,6 +56,8 @@ export interface SpellBossTarget {
   readonly z: number;
   readonly radius: number;
   readonly alive: boolean;
+  readonly awakened: boolean;
+  breakShieldByCombo(name: string): void;
   takeDamage(amount: number): number;
 }
 
@@ -62,6 +67,8 @@ export class SpellSystem implements CastRuntime {
   readonly dummies: DummyState[];
   readonly feedback: SpellFeedback;
   private readonly transients: Transient[] = [];
+  readonly effects = new EffectPool();
+  readonly lights: SpellLights;
   private readonly arcs: ArcSystem;
   private boss: SpellBossTarget | null = null;
 
@@ -72,6 +79,7 @@ export class SpellSystem implements CastRuntime {
     readonly pixelRatio: number,
     private readonly sounds?: SpellSoundHooks,
   ) {
+    this.lights = new SpellLights(scene);
     this.dummies = dummies;
     this.feedback = feedback;
     this.arcs = new ArcSystem(
@@ -85,7 +93,7 @@ export class SpellSystem implements CastRuntime {
       },
       (x, z) => this.feedback.impact(0.32, x, 1.35, z),
       (arc) => {
-        if (!this.boss || !this.boss.alive) return false;
+        if (!this.boss?.awakened || !this.boss.alive) return false;
         const hitR = this.boss.radius + (arc.empowered ? 0.85 : 0.45);
         if (Math.hypot(arc.x - this.boss.x, arc.z - this.boss.z) > hitR) return false;
         const dmg = CONFIG.magic.arc.damage * (arc.empowered ? 2.4 : 1);
@@ -101,11 +109,25 @@ export class SpellSystem implements CastRuntime {
     this.boss = boss;
   }
 
-  dealAreaDamage(x: number, z: number, radius: number, amount: number): void {
-    if (!this.boss || !this.boss.alive || amount <= 0) return;
+  // Combo notifications can precede their impacts by seconds. Only an actual
+  // hit opens the shield, and the breaking hit counts in the damage window.
+  dealAreaDamage(x: number, z: number, radius: number, amount: number, combo?: string): void {
+    if (!this.boss?.awakened || !this.boss.alive || amount <= 0) return;
     if (Math.hypot(this.boss.x - x, this.boss.z - z) <= radius + this.boss.radius) {
+      if (combo) this.boss.breakShieldByCombo(combo);
       this.boss.takeDamage(amount);
     }
+  }
+
+  strikeBoss(cast: ActiveCast): void {
+    if (!this.boss?.awakened || !this.boss.alive) return;
+    const dx = cast.stormEndX - cast.stormStartX;
+    const dz = cast.stormEndZ - cast.stormStartZ;
+    const dot = (this.boss.x - cast.stormStartX) * dx + (this.boss.z - cast.stormStartZ) * dz;
+    const t = THREE.MathUtils.clamp(dot / Math.max(0.001, dx * dx + dz * dz), 0, 1);
+    const cfg = CONFIG.magic.stormstep;
+    this.dealAreaDamage(cast.stormStartX + dx * t, cast.stormStartZ + dz * t,
+      cfg.corridor, cfg.damage, cast.chained ? COMBO_NAMES.chainTempest : undefined);
   }
 
   fireArc(aimX: number, aimZ: number, player: PlayerState): void {
@@ -168,6 +190,7 @@ export class SpellSystem implements CastRuntime {
       entry.time += dt;
       entry.handle.update(entry.time, dt);
       if (entry.time >= entry.duration) {
+        this.lights.release(entry.handle.group);
         entry.handle.dispose();
         this.transients.splice(i, 1);
       }
@@ -212,12 +235,23 @@ export class SpellSystem implements CastRuntime {
     }
   }
 
-  dispose(): void {
+  reset(): void {
     for (const cast of this.casts) this.disposeCast(cast);
     this.casts.length = 0;
-    for (const entry of this.transients) entry.handle.dispose();
+    for (const entry of this.transients) {
+      this.lights.release(entry.handle.group);
+      entry.handle.dispose();
+    }
     this.transients.length = 0;
+    Object.assign(this.cooldowns, createCooldowns());
+    this.arcs.reset();
+  }
+
+  dispose(): void {
+    this.reset();
     this.arcs.dispose();
+    this.lights.dispose();
+    this.effects.dispose();
   }
 
   isFrozen(dummy: DummyState): boolean {
@@ -291,6 +325,7 @@ export class SpellSystem implements CastRuntime {
 
   addTransient(handle: LabEffectHandle, duration: number, x: number, z: number): void {
     handle.group.position.set(x, 0, z);
+    this.lights.track(handle.group);
     this.scene.add(handle.group);
     this.transients.push({ handle, time: 0, duration });
   }
@@ -347,10 +382,11 @@ export class SpellSystem implements CastRuntime {
       },
       rumble: (strength) => this.feedback.rumble(strength),
     };
-    const handle = spell.effect.create(ctx);
+    const handle = this.effects.acquire(spell, ctx);
     handle.group.position.set(x, 0, z);
     handle.group.rotation.y = yaw;
     handle.group.scale.set(scale, 1, scale);
+    this.lights.track(handle.group);
     this.scene.add(handle.group);
     handle.update(0, 0);
     const cast = baseCast(spell, x, z, yaw, scale, handle);
@@ -365,6 +401,7 @@ export class SpellSystem implements CastRuntime {
         if (dummy) dummy.liftY = 0;
       }
     }
-    cast.handle.dispose();
+    this.lights.release(cast.handle.group);
+    this.effects.release(cast.key, cast.handle);
   }
 }

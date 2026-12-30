@@ -11,6 +11,7 @@ export class GameAudio {
   private listenerZ = 0;
   private listenerYaw = 0;
   private mood: AmbienceMood = 'menu';
+  private paused = false;
   private ambienceStarted = false;
 
   constructor() {
@@ -29,8 +30,15 @@ export class GameAudio {
   }
 
   /** Creates/resumes the AudioContext and starts the ambience bed; safe to call repeatedly. */
+  setPaused(value: boolean): void {
+    if (value === this.paused) return;
+    this.paused = value;
+    if (value) this.engine.ctx?.suspend().catch(() => {});
+    else this.unlock();
+  }
+
   unlock(): void {
-    if (!this.engine.unlock()) return;
+    if (this.paused || !this.engine.unlock()) return;
     if (this.engine.ctx && !this.ambienceStarted) {
       this.ambienceStarted = true;
       this.ambience.start();

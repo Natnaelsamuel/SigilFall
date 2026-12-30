@@ -18,6 +18,7 @@ export interface PlayerView {
   sync(state: PlayerState, dt: number, elapsed: number): void;
   playCast(key: SpellKey): void;
   playHit(): void;
+  reset(): void;
 }
 
 const HIT_DURATION = 0.46;
@@ -125,6 +126,14 @@ export function createPlayerView(
       const spell = spellByKey(key);
       rig.castGlow.material.color.copy(new THREE.Color(spell.tint).multiplyScalar(2.6));
       rig.castGlow.light.color.set(spell.tint);
+    },
+    reset(): void {
+      glb?.reset();
+      afterimage.reset();
+      hitTime = -1;
+      cast = null;
+      idle = 1;
+      motion = dashBlend = stride = 0;
     },
     playHit(): void {
       if (glb) {

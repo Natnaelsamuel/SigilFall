@@ -50,7 +50,7 @@ export class ThirdPersonCamera {
     this.shake = Math.max(this.shake, amount);
   }
 
-  update(dt: number, px: number, pz: number): void {
+  update(dt: number, px: number, pz: number, focus = 0): void {
     const c = CONFIG.camera;
     const step = Math.min(Math.max(0, dt), 0.1);
 
@@ -68,7 +68,7 @@ export class ThirdPersonCamera {
 
     this.time += step;
     this.fovKick = THREE.MathUtils.damp(this.fovKick, 0, 9, step);
-    const fov = c.fov + this.fovKick;
+    const fov = c.fov + this.fovKick - c.focusZoom * focus;
     if (Math.abs(this.camera.fov - fov) > 0.001) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
@@ -87,6 +87,11 @@ export class ThirdPersonCamera {
     );
     if (this.desired.y < 0.6) this.desired.y = 0.6;
 
+    // Clear the centre of the screen for the stroke.
+    this.desired.x += Math.cos(this.yaw) * focus * 1.45;
+    this.desired.z -= Math.sin(this.yaw) * focus * 1.45;
+    this.look.x += Math.cos(this.yaw) * focus * 0.95;
+    this.look.z -= Math.sin(this.yaw) * focus * 0.95;
     this.camera.position.copy(this.desired);
     this.camera.lookAt(this.look);
   }

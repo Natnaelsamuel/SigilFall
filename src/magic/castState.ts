@@ -33,6 +33,9 @@ export interface ActiveCast {
   stormEndX: number;
   stormEndZ: number;
   stormMoved: boolean;
+  stormStartX: number;
+  stormStartZ: number;
+  chained: boolean;
   titanTarget: DummyState | null;
   titanSlamX: number;
   titanSlamZ: number;
@@ -58,7 +61,8 @@ export interface CastRuntime {
   readonly pixelRatio: number;
   isFrozen(dummy: DummyState): boolean;
   dealDamage(dummy: DummyState, amount: number, fromX: number, fromZ: number, tint: number): number;
-  dealAreaDamage?(x: number, z: number, radius: number, amount: number): void;
+  dealAreaDamage?(x: number, z: number, radius: number, amount: number, combo?: string): void;
+  strikeBoss?(cast: ActiveCast): void;
   addTransient(handle: LabEffectHandle, duration: number, x: number, z: number): void;
   findFractureCast(x: number, z: number): ActiveCast | null;
   findSupernovaTarget(x: number, z: number): ActiveCast | null;
@@ -98,6 +102,9 @@ export function baseCast(
     stormEndX: x,
     stormEndZ: z,
     stormMoved: false,
+    stormStartX: x,
+    stormStartZ: z,
+    chained: false,
     titanTarget: null,
     titanSlamX: x,
     titanSlamZ: z,
